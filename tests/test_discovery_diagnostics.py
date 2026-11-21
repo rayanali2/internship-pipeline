@@ -10,10 +10,11 @@ FIXTURE = Path(__file__).parent / 'fixtures' / 'canadian.md'
 
 def test_canadian_parse_and_funnel():
     jobs = parse(FIXTURE.read_text(), 'canadian')
-    assert len(jobs) == 9
+    assert len(jobs) == 10
     assert jobs[3].company == 'Birdseye Security Solutions'
     assert jobs[7].company == 'Shopify'
     assert jobs[5].url == '' and not jobs[5].active
+    assert jobs[9].company == 'Intelcom | Dragonfly' and not jobs[9].active
     selected, funnel = filter_jobs(jobs, load(), now=datetime(2026, 11, 21, tzinfo=timezone.utc))
     assert not selected
     assert funnel == {'active':8, 'internship':8, 'title':8, 'term':7, 'jobright_term':7, 'degree':7,
@@ -33,9 +34,9 @@ def test_discovery_pre_filter_and_error_counts():
             return SimpleNamespace(headers={}, text=FIXTURE.read_text(), url=url, status_code=200, raise_for_status=lambda: None)
     counts, errors = {}, []
     _, inventory = discover(config, Http(), errors, counts, fresh=False)
-    assert counts['pre_filter']['canadian'] == 9
+    assert counts['pre_filter']['canadian'] == 10
     assert counts['canadian'] == 7
-    assert len(inventory) == 9
+    assert len(inventory) == 10
     assert not errors
     class BrokenHttp:
         def get(self, url):

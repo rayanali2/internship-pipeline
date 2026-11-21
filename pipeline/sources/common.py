@@ -7,6 +7,7 @@ from pipeline.models import Job
 from pipeline.dedup import identify, clean_url, aggregator
 
 def text(value):
+    value = str(value).replace(r'\|', '|')
     value = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', str(value))
     return BeautifulSoup(value, 'html.parser').get_text(' ', strip=True).strip('* ')
 
@@ -38,7 +39,7 @@ def tables(content, source, now=None):
     soup = BeautifulSoup(content, 'html.parser')
     for table in soup.find_all('table'):
         rows.extend([[str(c) for c in r.find_all(['td', 'th'])] for r in table.find_all('tr')])
-    rows.extend([line.strip().strip('|').split('|') for line in content.splitlines() if line.strip().startswith('|')])
+    rows.extend([re.split(r'(?<!\\)\|', line.strip().strip('|')) for line in content.splitlines() if line.strip().startswith('|')])
     header, company, jobs = [], '', []
     for cells in rows:
         values = [text(c) for c in cells]
