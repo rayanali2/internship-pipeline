@@ -27,6 +27,17 @@ def test_dedup_direct_preferred():
     row = {'Company Name': 'LYFT', 'Position': 'Software Intern (Summer 2027)'}
     assert match_existing(b, [row]) == [row]
 
+def test_dedup_reordered_student_intern_title():
+    new = job(company='Celestica', title='Salesforce Developer 1 Intern')
+    existing = {'Company Name':'Celestica', 'Position':'Student Intern, Salesforce Developer 1', 'Website':'https://jobright.ai/jobs/info/existing'}
+    assert match_existing(new, [existing]) == [existing]
+    assert not match_existing(new, [dict(existing, Position='Student Intern, Salesforce Developer 2')])
+    assert not match_existing(new, [dict(existing, **{'Company Name':'Other Company'})])
+    assert match_existing(job(title=''), [{'Company Name':'Other', 'Position':''}]) == []
+    assert unique([new, job(company='Celestica', title='Student Intern, Salesforce Developer 1')]) == [new]
+    first = job(title='Full-stack Intern')
+    assert unique([first, job(title='Fullstack Intern')]) == [first]
+
 @pytest.mark.parametrize('value,expected', [('Summer 2027', True), ('May 2027 start', True), ('2027 May - September', True), ('Winter 2027', False), ('Fall 2026', False), ('Fall 2027 only', False), ('Summer 2026', False), ('Unclear', None), ('Summer 2027 or Fall 2027', True)])
 def test_terms(value, expected):
     assert term_status(value) is expected

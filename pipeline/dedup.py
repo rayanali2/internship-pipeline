@@ -14,6 +14,15 @@ def normalize(value):
 def company_title(company, title):
     return normalize(company), normalize(title)
 
+def title_signature(title):
+    title = re.sub(r'\(?summer\s+2027\)?\s*$', '', title, flags=re.I)
+    title = unicodedata.normalize('NFKD', title).encode('ascii', 'ignore').decode().lower()
+    tokens = re.findall(r'[a-z0-9]+', title)
+    return tuple(sorted('intern' if token == 'internship' else token for token in tokens if token != 'student'))
+
+def same_title(left, right):
+    return normalize(left) == normalize(right) or bool(title_signature(left)) and title_signature(left) == title_signature(right)
+
 def aggregator(url):
     host = urlsplit(url).hostname or ''
     return any(host == h or host.endswith('.' + h) for h in ('jobright.ai', 'go.vansh.nyc', 'zapply.jobs', 'simplify.jobs'))
@@ -30,13 +39,16 @@ def identify(url):
     return 'url:' + clean_url(url)
 
 def unique(jobs):
-    found = {}
+    found = []
     for job in jobs:
-        key = (*company_title(job.company, job.title), normalize(job.location))
-        if key not in found or (aggregator(found[key].url) and not aggregator(job.url)):
-            found[key] = job
+        index = next((i for i, old in enumerate(found) if normalize(old.company) == normalize(job.company)
+                      and normalize(old.location) == normalize(job.location) and same_title(old.title, job.title)), None)
+        if index is None:
+            found.append(job)
+        elif aggregator(found[index].url) and not aggregator(job.url):
+            found[index] = job
     seen, result = set(), []
-    for job in found.values():
+    for job in found:
         key = clean_url(job.url)
         if key not in seen:
             seen.add(key)
@@ -47,4 +59,5 @@ def match_existing(job, rows):
     exact = [r for r in rows if (r.get('Job ID') and r['Job ID'] == job.job_id) or (r.get('Website') and clean_url(r['Website']) == clean_url(job.url))]
     if exact:
         return exact
-    return [r for r in rows if company_title(r.get('Company Name', ''), r.get('Position', '')) == company_title(job.company, job.title)]
+    return [r for r in rows if normalize(r.get('Company Name', '')) == normalize(job.company)
+            and same_title(r.get('Position', ''), job.title)]
