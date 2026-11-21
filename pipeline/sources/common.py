@@ -57,13 +57,13 @@ def tables(content, source, now=None):
         for h, cell in zip(header, cells):
             if h != 'company':
                 urls.extend(links(cell))
-        if not title or not urls:
+        if not title or (not urls and '🔒' not in ' '.join(values)):
             continue
-        url = next((u for u in urls if not aggregator(u)), urls[0])
+        url = next((u for u in urls if not aggregator(u)), urls[0] if urls else '')
         age = next((fields[k] for k in ('age', 'date posted', 'posted') if k in fields), '')
         age_match = re.fullmatch(r'(\d+)\s*(h|d|mo)', age)
         age_days = int(age_match[1]) * {'h': 1/24, 'd': 1, 'mo': 30}[age_match[2]] if age_match else None
         jobs.append(Job(company, title, fields.get('location', ''), clean_url(url), source,
-                        body=' '.join(values), posted=date(age, now), job_id=identify(url),
+                        body=' '.join(values), posted=date(age, now), job_id=identify(url) if url else '',
                         active='🔒' not in ' '.join(values), age_days=age_days))
     return jobs

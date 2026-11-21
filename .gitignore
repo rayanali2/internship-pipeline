@@ -4,6 +4,4 @@ __pycache__/
 .env
 credentials*.json
 token*.json
-artifacts/*.html
-artifacts/*.txt
-artifacts/run-report.json
+artifacts/

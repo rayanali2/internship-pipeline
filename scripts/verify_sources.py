@@ -38,6 +38,7 @@ def fetch(name, url):
     return {'name': name, 'url': url, 'status': code}
 
 if __name__ == '__main__':
+    (ROOT / 'artifacts').mkdir(exist_ok=True)
     results = []
     for name, path in FEEDS.items():
         item = fetch(name, 'https://raw.githubusercontent.com/' + path)

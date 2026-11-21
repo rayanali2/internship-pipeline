@@ -17,39 +17,62 @@ def region(location, config):
         return None
     return 'Remote/Other' if re.search('remote|anywhere|worldwide', location, re.I) else None
 
-def keep(job, config, fresh=True, now=None):
+FILTER_STAGES = ('active', 'internship', 'title', 'term', 'jobright_term', 'degree', 'citizenship', 'location', 'sponsorship', 'us_company', 'category', 'jobright_data', 'freshness')
+
+def rejection_reason(job, config, fresh=True, now=None):
     now = now or datetime.now(timezone.utc)
     f = config['filters']
     body = job.title + ' ' + job.body + ' ' + job.term
     if not job.active or any(x in body for x in ('🔒', '🎓')):
-        return False
-    if not re.search(f['internship'], body, re.I) or re.search(f['excluded_titles'], job.title, re.I):
-        return False
+        return 'active'
+    if not re.search(f['internship'], body, re.I):
+        return 'internship'
+    if re.search(f['excluded_titles'], job.title, re.I):
+        return 'title'
     term = term_status(body)
     if term is False:
-        return False
+        return 'term'
     job.term_unclear = term is None
     if job.source.startswith('jobright') and term is not True:
-        return False
+        return 'jobright_term'
     if re.search(r'(?:Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:Ph\.?D|master\W?s)|^(?:PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
-        return False
+        return 'degree'
     if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,25}(?:citizen|clearance)', body, re.I):
-        return False
+        return 'citizenship'
     r = region(job.location, config)
     if r is None:
-        return False
+        return 'location'
     if r == 'US':
         if any(x in body for x in ('🛂', '🇺🇸')) or re.search(r'no sponsorship|not.{0,25}sponsor|unable.{0,20}sponsor', body, re.I):
-            return False
+            return 'sponsorship'
         if normalize(job.company) not in {normalize(c) for c in f['us_eligible_companies']}:
-            return False
+            return 'us_company'
     job.category = next((k for k, pattern in f['categories'].items() if re.search(pattern, job.title, re.I)), '')
     if not job.category:
-        return False
+        return 'category'
     if job.source == 'jobright_data' and not re.search(r'data engineer|\bAI\b|\bML\b|machine learning|data scien|artificial intelligence', body, re.I):
-        return False
+        return 'jobright_data'
     new_by_age = job.age_days is not None and 0 <= job.age_days <= 2
     new_by_date = job.posted is not None and timedelta(0) <= now - job.posted <= timedelta(hours=48)
     if fresh and not (new_by_age or new_by_date):
-        return False
-    return True
+        return 'freshness'
+    return None
+
+def keep(job, config, fresh=True, now=None):
+    return rejection_reason(job, config, fresh, now) is None
+
+def filter_jobs(jobs, config, fresh=True, now=None):
+    rejected = dict.fromkeys(FILTER_STAGES, 0)
+    selected = []
+    for job in jobs:
+        reason = rejection_reason(job, config, fresh, now)
+        if reason:
+            rejected[reason] += 1
+        else:
+            selected.append(job)
+    remaining = len(jobs)
+    funnel = {}
+    for stage, count in rejected.items():
+        remaining -= count
+        funnel[stage] = remaining
+    return selected, funnel

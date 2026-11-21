@@ -45,10 +45,10 @@ filters:
   internship: '\bintern(?:ship)?\b|co-op|\bcoop\b|stagiaire'
   excluded_titles: 'hardware|mechanical|electrical|sales\b|legal|human resources|finance|accounting|civil engineer|chemical|manufacturing|supply chain'
   categories:
-    AI/ML: '\bAI\b|machine learning|\bML\b|LLM|data scien|deep learning|artificial intelligence'
+    AI/ML: '\bAI\b|machine learning|\bML\b|LLM|data scien|deep learning|artificial intelligence|computer vision'
     iOS/Mobile: 'iOS|Swift|mobile|android'
     PM: 'product manag|technical program manag|\bAPM\b|product engineer|forward.deployed'
-    Data: 'data engineer|data infrastructure|analytics engineer|data analy'
+    Data: 'data engineer|data infrastructure|analytics engineer|data analy|\bdata intern\b'
     SWE: 'software|developer|backend|front.end|full.stack|platform|infrastructure|\bSWE\b|devops|cybersecurity|information security'
   canada: '\bcanada\b|toronto|vancouver|waterloo|montreal|montréal|ottawa|calgary|edmonton|winnipeg|quebec|\b(?-i:ON|BC|QC|AB|NS|NB|SK|MB|NL|PE)\b'
   us: 'united states|\bUSA?\b|san francisco|new york|seattle|boston|austin|california|texas|virginia|massachusetts|illinois|washington|\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b'

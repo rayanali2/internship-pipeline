@@ -5,6 +5,7 @@ from dateutil import parser
 from pipeline.dedup import aggregator, company_title, identify
 from pipeline.sources import greenhouse, ashby, lever
 from pipeline.sources.common import text
+from pipeline.http import is_jobright
 
 CLOSED = r'no longer accepting|position has been filled|job not found|no longer available'
 RESTRICTED = r'US citizens? only|U\.?S\.? citizenship|(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|must.{0,25}(?:citizen|clearance)'
@@ -20,7 +21,7 @@ def deadline_from_text(content):
     return result.isoformat()
 
 def check_deadline(job, http):
-    if aggregator(job.url):
+    if aggregator(job.url) and not (is_jobright(job.url) and http.jobright_page_allowed(job.url)):
         return {'Deadline Type': 'Not checked'}, False
     try:
         response = http.get(job.url)

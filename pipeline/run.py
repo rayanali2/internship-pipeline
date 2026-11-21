@@ -4,9 +4,10 @@ import logging
 from pathlib import Path
 from pipeline import classify, healthcheck, outreach, gmail, digest
 from pipeline.config import load
-from pipeline.http import PoliteSession
+from pipeline.http import PoliteSession, is_jobright
 from pipeline.notion import Notion
 from pipeline.sources import discover
+from pipeline.sources.jobright import resolve as resolve_jobright
 from pipeline.filters import region
 from pipeline.dedup import match_existing, clean_url, identify, unique
 
@@ -34,7 +35,15 @@ def proposed(job, result, config):
 def add_jobs(jobs, rows, notion, http, config, report):
     new, backfilled = [], 0
     for job in jobs:
-        if 'go.vansh.nyc/' in job.url or 'zapply.jobs/l/' in job.url:
+        if is_jobright(job.url) and http.jobright_page_allowed(job.url):
+            try:
+                direct = resolve_jobright(job.url, http)
+                if direct:
+                    job.url = direct
+                    job.job_id = identify(direct)
+            except Exception as exc:
+                report['errors'].append(f'Jobright public page {job.company}: {type(exc).__name__}: {exc}')
+        elif 'go.vansh.nyc/' in job.url or 'zapply.jobs/l/' in job.url:
             try:
                 response = http.get(job.url)
                 response.raise_for_status()
@@ -126,7 +135,7 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             report['errors'].append(f'{name}: {type(exc).__name__}: {exc}')
             counts[name] = 'FAILED'
             return default
-    http = PoliteSession()
+    http = PoliteSession(jobright_mode=config.get('jobright_mode', 'github_only'))
     if command == 'discover-preview':
         jobs, _ = discover(config, http, report['errors'], counts)
         counts['unique_after_filters'] = len(jobs)
@@ -150,7 +159,9 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             title, html = digest.render(rows, report)
             print(title)
             if preview:
-                Path(preview).write_text(html)
+                preview_path = Path(preview)
+                preview_path.parent.mkdir(parents=True, exist_ok=True)
+                preview_path.write_text(html)
                 print('Digest preview:', preview, '(not sent)')
             elif mailbox and notion and counts.get('notion_query') != 'FAILED':
                 step('digest_send', lambda: mailbox.send_digest(title, html, dry_run))
@@ -163,7 +174,15 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             path.write_text(json.dumps(report, indent=2))
     print('\nRUN SUMMARY')
     for name, count in counts.items():
-        print(f'{name}: {count}')
+        if name in ('pre_filter', 'filter_funnels'):
+            continue
+        before = counts.get('pre_filter', {}).get(name)
+        print(f'{name}: {count}' + (f' (pre-filter: {before})' if before is not None else ''))
+    if command == 'discover-preview' and 'canadian' in counts.get('filter_funnels', {}):
+        print('\nCANADIAN FILTER FUNNEL (remaining after each filter)')
+        print('parsed:', counts['pre_filter']['canadian'])
+        for stage, remaining in counts['filter_funnels']['canadian'].items():
+            print(f'{stage}: {remaining}')
     print('errors:', len(report['errors']))
     for error in report['errors']:
         print('WARNING:', error)
