@@ -5,7 +5,18 @@ from urllib.parse import urlsplit, urljoin
 import requests
 
 USER_AGENT = 'InternshipPipeline/1.0 (public internship tracker; Python requests)'
+BROWSER_USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 _LAST = {}
+
+def workday_endpoint(url):
+    p = urlsplit(url)
+    return bool(re.fullmatch(r'[^.]+\.wd\d+\.myworkdayjobs\.com', p.hostname or '') and p.path.startswith('/wday/cxs/'))
+
+def hop_detail(value):
+    hops = getattr(value, 'pipeline_hops', [])
+    if not hops and isinstance(value, requests.Response):
+        hops = [{'url':r.url, 'status':r.status_code, 'location':r.headers.get('Location', '')} for r in [*value.history, value]]
+    return ' -> '.join(f'{hop["url"]}: HTTP {hop["status"]}, Location={hop["location"] or "(none)"}' for hop in hops)
 
 def invalid_destination(url):
     parsed = urlsplit(url)
@@ -48,10 +59,15 @@ class PoliteSession:
         cache_key = (method, url)
         if method == 'GET' and cache_key in self.cache:
             return self.cache[cache_key]
+        hops = []
         for _ in range(6):
             parsed = urlsplit(url)
             host = parsed.hostname or ''
-            self.validate(method, url, kwargs)
+            try:
+                self.validate(method, url, kwargs)
+            except ValueError as exc:
+                exc.pipeline_hops = hops
+                raise
             if host in ('localhost', 'metadata.google.internal') or host.endswith('.local'):
                 raise ValueError('Blocked local host')
             try:
@@ -67,11 +83,27 @@ class PoliteSession:
                     response = page_session.get(url, headers={'User-Agent': USER_AGENT, 'Accept': 'text/html'}, timeout=40, allow_redirects=False)
             else:
                 pace(host)
-                response = self.session.request(method, url, timeout=40, allow_redirects=False, **kwargs)
+                request_kwargs = dict(kwargs)
+                if method == 'GET' and workday_endpoint(url):
+                    request_kwargs['headers'] = dict(kwargs.get('headers') or {}, **{'Accept':'application/json', 'User-Agent':BROWSER_USER_AGENT})
+                try:
+                    response = self.session.request(method, url, timeout=40, allow_redirects=False, **request_kwargs)
+                except requests.RequestException as exc:
+                    exc.pipeline_hops = hops + [{'url':url, 'status':'no response', 'location':''}]
+                    raise
+            hops.append({'url':url, 'status':response.status_code, 'location':response.headers.get('Location', '')})
+            response.pipeline_hops = list(hops)
             if response.status_code in (301, 302, 303, 307, 308):
-                target = urljoin(url, response.headers['Location'])
+                location = response.headers.get('Location')
+                if not location:
+                    failure = ValueError('Redirect has no Location')
+                    failure.pipeline_hops = hops
+                    raise failure
+                target = urljoin(url, location)
                 if urlsplit(target).hostname != host and kwargs.get('headers'):
-                    raise ValueError('Refusing authenticated cross-host redirect')
+                    failure = ValueError('Refusing authenticated cross-host redirect')
+                    failure.pipeline_hops = hops
+                    raise failure
                 url = target
                 continue
             if response.status_code == 429:
@@ -80,7 +112,9 @@ class PoliteSession:
             if method == 'GET':
                 self.cache[cache_key] = response
             return response
-        raise RuntimeError('Too many redirects or rate-limit retries')
+        failure = RuntimeError('Too many redirects or rate-limit retries')
+        failure.pipeline_hops = hops
+        raise failure
 
     def get(self, url, **kwargs):
         return self.request('GET', url, **kwargs)

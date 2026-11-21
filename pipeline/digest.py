@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 from pipeline.dedup import normalize
 from pipeline.gmail import match_application, application_update_allowed, is_own_digest, message_kind, already_tracked
+from pipeline.reports import actions_url
 
 def subject(today, new, to_apply, followups):
     return f'Internship digest · {today:%b %d} · {new} new · {to_apply} to apply · {followups} follow-ups'
@@ -70,6 +71,10 @@ def render(rows, report, today=None):
     def section(title, items):
         if items:
             sections.append('<section><h2>' + e(title) + '</h2><ul>' + ''.join('<li>' + item + '</li>' for item in items) + '</ul></section>')
+    if report.get('pipeline_incomplete'):
+        section('Pipeline status', [link(report.get('pipeline_actions_url') or actions_url(), "Today's pipeline run didn't complete")])
+    elif report.get('dry_run'):
+        section('Pipeline status', ['Dry-run report — proposed changes only; no Notion writes.'])
     actions = [link(m.get('url', ''), m.get('subject', 'Email')) for m in report.get('actions', []) if message_kind(m, rows) == 'action']
     section('🔔 Action needed', actions)
     open_rows = [r for r in rows if r.get('Deadline Type') != 'Closed' and 'Closed?' not in r.get('Flags', [])]
@@ -89,7 +94,8 @@ def render(rows, report, today=None):
     section('📅 Deadlines in the next 7 days', [line(r) + ' · ' + e(r['Application Deadline']) for r in open_rows if iso <= r.get('Application Deadline', '')[:10] <= (today + timedelta(days=7)).isoformat()])
     counts = Counter(r.get('Status', 'Unknown') for r in rows)
     errors, skipped = errors_and_skips(report)
-    section('Pipeline counts', [e(k) + ': ' + str(v) for k, v in sorted(counts.items())] + ['Applied this week: ' + str(sum(bool(r.get('Date Applied')) and (today - timedelta(days=7)).isoformat() <= r['Date Applied'][:10] <= iso for r in rows)), f'Skipped by filters: {skipped}'])
+    health_counts = report.get('counts', {})
+    section('Pipeline counts', [e(k) + ': ' + str(v) for k, v in sorted(counts.items())] + ['Applied this week: ' + str(sum(bool(r.get('Date Applied')) and (today - timedelta(days=7)).isoformat() <= r['Date Applied'][:10] <= iso for r in rows)), f'Skipped by filters: {skipped}', 'Workday checks skipped: ' + str(health_counts.get('workday_checks_skipped', 0)), '403 checks skipped: ' + str(health_counts.get('forbidden_checks_skipped', 0))])
     section('⚠️ Run errors', [e(error) for error in errors])
     html = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Internship digest</title></head><body style="margin:0;padding:16px;font:15px/1.6 Arial,sans-serif;color:#17202a;max-width:720px"><style>h2{font-size:20px;margin-top:28px}li{margin:10px 0;overflow-wrap:anywhere}ul{padding-left:20px}pre{white-space:pre-wrap;font:inherit;background:#f4f6f8;padding:12px}a{color:#125ac4}</style><h1 style="font-size:24px">Internship digest</h1><p>' + e(today.strftime('%B %d, %Y')) + '</p>' + ''.join(sections) + '</body></html>'
     return subject(today, len(new), sum(map(len, lanes.values())), len(followups)), html

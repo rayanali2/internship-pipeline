@@ -4,17 +4,17 @@ import logging
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
-from pipeline import classify, healthcheck, outreach, gmail, digest, postings
+from pipeline import classify, healthcheck, outreach, gmail, digest, postings, reports
 from pipeline.config import load
 from pipeline.http import PoliteSession, is_jobright, invalid_destination
 from pipeline.notion import Notion
 from pipeline.sources import discover
 from pipeline.sources.jobright import resolve as resolve_jobright
 from pipeline.filters import region, keep, research_eligible
-from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator
+from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator, direct_apply_url, prefer_direct_links
 
 def empty_report():
-    return {'date': date.today().isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
+    return {'date': reports.toronto_today().isoformat(), 'started_at':datetime.now(timezone.utc).isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
 
 def proposed(job, result, config):
     r = region(job.location, config)
@@ -40,6 +40,7 @@ def proposed(job, result, config):
 
 def add_jobs(jobs, rows, notion, http, config, report):
     new, backfilled = [], 0
+    prefer_direct_links(jobs)
     for job in jobs:
         if is_jobright(job.url) and http.jobright_page_allowed(job.url):
             try:
@@ -116,6 +117,15 @@ def add_jobs(jobs, rows, notion, http, config, report):
 def backfill(rows, inventory, notion, errors):
     count = 0
     for row in rows:
+        if row.get('Status') in ('Wishlist', 'Preparing') and is_jobright(row.get('Website', '')):
+            direct = direct_apply_url(row.get('Company Name', ''), row.get('Position', ''), inventory)
+            if direct:
+                try:
+                    notion.update(row, {'Website':direct, 'Job ID':identify(direct)})
+                    count += 1
+                except Exception as exc:
+                    errors.append(f'Backfill {row.get("Company Name")}: {type(exc).__name__}: {exc}')
+                continue
         if row.get('Job ID'):
             continue
         matches = [j for j in inventory if match_existing(j, [row]) and len(match_existing(j, rows)) == 1]
@@ -141,14 +151,17 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
         if path.exists():
             try:
                 stored = json.loads(path.read_text())
-                if stored.get('date') == date.today().isoformat():
+                if reports.report_today(stored):
                     report = stored
                 else:
-                    report['errors'].append('Pipeline report is stale; preceding run errors unavailable')
+                    report['pipeline_incomplete'] = True
             except Exception as exc:
                 report['errors'].append(f'Pipeline report unreadable: {type(exc).__name__}')
+                report['pipeline_incomplete'] = True
         else:
-            report['errors'].append('Pipeline report missing; preceding run errors unavailable')
+            report['pipeline_incomplete'] = True
+    if command == 'run':
+        report['dry_run'] = bool(dry_run)
     errors, skipped = digest.errors_and_skips(report)
     report['errors'] = errors
     counts = report['counts']
@@ -175,7 +188,7 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             if notion and counts.get('notion_query') != 'FAILED':
                 step('backfill', lambda: backfill(rows, inventory, notion, report['errors']))
                 step('discover_and_classify', lambda: add_jobs(jobs, rows, notion, http, config, report))
-                step('healthcheck', lambda: healthcheck.run(rows, notion, http, inventory, report['errors']))
+                step('healthcheck', lambda: healthcheck.run(rows, notion, http, inventory, report['errors'], report))
                 step('applications', lambda: gmail.detect(rows, notion, mailbox, report))
                 step('outreach', lambda: outreach.run(rows, notion, mailbox, config, report))
         if command == 'digest' or preview:
@@ -186,6 +199,9 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
                 report['confirmations'].extend(m for m in messages if gmail.message_kind(m, rows) == 'confirmation' and gmail.confirmation_needed(m, rows))
             title, html = digest.render(rows, report)
             print(title)
+            if command == 'digest' and not preview:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                (path.parent / 'digest.html').write_text(html)
             if preview:
                 preview_path = Path(preview)
                 preview_path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,11 +213,16 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
                 report['errors'].append('Digest not sent: Gmail or Notion not configured/available')
         if notion and (dry_run or preview):
             notion.print_proposals()
-        if not dry_run and not preview and command == 'run':
+        if not preview and command == 'run':
+            if dry_run and notion:
+                report['proposals'] = notion.proposals
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(report, indent=2))
     print('\nRUN SUMMARY')
     for name, count in counts.items():
+        if name in ('workday_checks_skipped', 'forbidden_checks_skipped'):
+            print(('Workday checks skipped' if name.startswith('workday') else '403 checks skipped') + ': ' + str(count))
+            continue
         if name in ('pre_filter', 'filter_funnels'):
             continue
         before = counts.get('pre_filter', {}).get(name)

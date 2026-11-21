@@ -5,10 +5,21 @@ from dateutil import parser
 from pipeline.dedup import aggregator, company_title, identify
 from pipeline.sources import greenhouse, ashby, lever
 from pipeline.sources.common import text
-from pipeline.http import is_jobright, invalid_destination
+from pipeline.http import is_jobright, invalid_destination, hop_detail
 
 CLOSED = r'no longer accepting|position has been filled|job not found|no longer available'
 RESTRICTED = r'US citizens? only|U\.?S\.? citizenship|(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|must.{0,25}(?:citizen|clearance)'
+
+class UnknownCheck(Exception):
+    def __init__(self, category, detail):
+        super().__init__(detail)
+        self.category = category
+
+def failure_detail(exc, response=None):
+    if response is None:
+        response = getattr(exc, 'response', None)
+    hops = hop_detail(response if response is not None else exc)
+    return f'{type(exc).__name__}: {exc}' + ('; ' + hops if hops else '')
 
 def deadline_from_text(content):
     content = text(content)
@@ -56,6 +67,20 @@ def workday_api(url):
     return f'https://{p.hostname}/wday/cxs/{tenant}/{parts[0]}/job/' + '/'.join(parts[2:])
 
 def live(row, http):
+    response = None
+    workday = workday_api(row.get('Website', ''))
+    try:
+        return check_live(row, http)
+    except Exception as exc:
+        response = getattr(exc, 'health_response', None)
+        if response is None:
+            response = getattr(exc, 'response', None)
+        category = 'workday' if workday else 'forbidden' if response is not None and response.status_code == 403 else None
+        if category:
+            raise UnknownCheck(category, failure_detail(exc, response)) from exc
+        raise
+
+def check_live(row, http):
     url = row.get('Website', '')
     job_id = row.get('Job ID') or identify(url)
     if job_id.split(':')[0] in ('greenhouse', 'ashby', 'lever'):
@@ -69,17 +94,28 @@ def live(row, http):
     if smart:
         api = f'https://api.smartrecruiters.com/v1/companies/{smart[1]}/postings/{smart[2]}'
     response = http.get(api or url)
-    if invalid_destination(response.url):
-        raise ValueError('Maintenance, error or login destination')
-    if response.status_code in (404, 410):
-        return False
-    response.raise_for_status()
-    if api and 'myworkdayjobs' in api and response.json().get('postingAvailable') is False:
-        return False
-    return not bool(re.search(CLOSED, text(response.text), re.I))
+    try:
+        if invalid_destination(response.url):
+            raise ValueError('Maintenance, error or login destination')
+        workday = workday_api(url)
+        if response.status_code in (404, 410) and not workday:
+            return False
+        response.raise_for_status()
+        if workday:
+            payload = response.json()
+            if not isinstance(payload, dict) or not (isinstance(payload.get('jobPostingInfo'), dict) or isinstance(payload.get('postingAvailable'), bool)):
+                raise ValueError('Unexpected Workday JSON response')
+            return payload.get('postingAvailable') is not False
+        return not bool(re.search(CLOSED, text(response.text), re.I))
+    except Exception as exc:
+        exc.health_response = response
+        raise
 
-def run(rows, notion, http, inventory, errors):
+def run(rows, notion, http, inventory, errors, report=None):
     count = 0
+    report = report if report is not None else {'counts':{}}
+    for key in ('workday_checks_skipped', 'forbidden_checks_skipped'):
+        report['counts'].setdefault(key, 0)
     for row in rows:
         if row.get('Status') not in ('Wishlist', 'Preparing') or row.get('Deadline Type') == 'Closed':
             continue
@@ -100,6 +136,9 @@ def run(rows, notion, http, inventory, errors):
                 update['Apply Lane'] = None
             notion.update(row, update)
             count += 1
+        except UnknownCheck as exc:
+            report['counts'][exc.category + '_checks_skipped'] += 1
+            report.setdefault('health_diagnostics', []).append({'company':row.get('Company Name'), 'row_id':row.get('id'), 'category':exc.category, 'detail':str(exc)})
         except Exception as exc:
-            errors.append(f'Health {row.get("Company Name")}: {type(exc).__name__}: {exc}')
+            errors.append(f'Health {row.get("Company Name")}: {failure_detail(exc, getattr(exc, "health_response", None))}')
     return count

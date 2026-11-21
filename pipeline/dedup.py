@@ -24,6 +24,21 @@ def title_signature(title):
 def same_title(left, right):
     return normalize(left) == normalize(right) or bool(title_signature(left)) and title_signature(left) == title_signature(right)
 
+def direct_apply_url(company, title, inventory):
+    if not normalize(company) or not title_signature(title):
+        return None
+    urls = {clean_url(j.url) for j in inventory if j.active and normalize(j.company) == normalize(company)
+            and same_title(j.title, title) and not aggregator(j.url) and urlsplit(j.url).scheme == 'https'
+            and urlsplit(j.url).path.strip('/')}
+    return next(iter(urls)) if len(urls) == 1 else None
+
+def prefer_direct_links(jobs, inventory=None):
+    inventory = list(jobs) if inventory is None else inventory
+    replacements = [(job, direct_apply_url(job.company, job.title, inventory)) for job in jobs if is_jobright(job.url)]
+    for job, url in replacements:
+        if url:
+            job.url, job.job_id = url, identify(url)
+
 def aggregator(url):
     host = urlsplit(url).hostname or ''
     return any(host == h or host.endswith('.' + h) for h in ('jobright.ai', 'go.vansh.nyc', 'zapply.jobs', 'simplify.jobs'))

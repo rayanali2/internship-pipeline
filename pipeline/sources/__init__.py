@@ -1,6 +1,6 @@
 from importlib import import_module
 from pipeline.filters import filter_jobs
-from pipeline.dedup import unique
+from pipeline.dedup import unique, prefer_direct_links
 
 def discover(config, http, errors, counts, fresh=True):
     jobs, inventory = [], []
@@ -45,4 +45,5 @@ def discover(config, http, errors, counts, fresh=True):
                 jobs.extend(selected)
             except Exception as exc:
                 errors.append(f'{name}: {type(exc).__name__}: {exc}')
+    prefer_direct_links(inventory)
     return unique(jobs), inventory

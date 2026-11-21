@@ -27,12 +27,14 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Retrieve preceding pipeline errors and signals
-        continue-on-error: true
+      - name: Retrieve today's Toronto pipeline report
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          run_id=$(gh run list --workflow pipeline.yml --branch main --status completed --limit 1 --json databaseId --jq '.[0].databaseId')
-          test -n "$run_id" && test "$run_id" != null
-          gh run download "$run_id" --name pipeline-report --dir artifacts
+        run: python -m pipeline.reports --repo "$GITHUB_REPOSITORY"
       - run: python -m pipeline digest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: digest-html
+          path: artifacts/digest.html
+          retention-days: 3
