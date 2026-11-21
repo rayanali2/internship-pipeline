@@ -5,7 +5,7 @@ from email.utils import parseaddr
 import re
 from urllib.parse import urlsplit
 from pipeline.dedup import normalize
-from pipeline.gmail import match_application, application_update_allowed
+from pipeline.gmail import match_application, application_update_allowed, is_own_digest
 
 def subject(today, new, to_apply, followups):
     return f'Internship digest · {today:%b %d} · {new} new · {to_apply} to apply · {followups} follow-ups'
@@ -29,6 +29,8 @@ def confirmation_items(messages, rows):
     companies = sorted({r.get('Company Name', '') for r in rows if r.get('Company Name')}, key=len, reverse=True)
     groups, seen = {}, set()
     for message in messages:
+        if is_own_digest(message):
+            continue
         subject = message.get('subject', '')
         sender = message.get('from', '')
         company = message.get('company', '')
@@ -66,7 +68,7 @@ def render(rows, report, today=None):
     def section(title, items):
         if items:
             sections.append('<section><h2>' + e(title) + '</h2><ul>' + ''.join('<li>' + item + '</li>' for item in items) + '</ul></section>')
-    actions = [link(m.get('url', ''), m.get('subject', 'Email')) for m in report.get('actions', [])]
+    actions = [link(m.get('url', ''), m.get('subject', 'Email')) for m in report.get('actions', []) if not is_own_digest(m)]
     section('🔔 Action needed', actions)
     wishlist = [r for r in rows if r.get('Status') == 'Wishlist']
     lanes = {lane: [r for r in wishlist if r.get('Apply Lane') == lane] for lane in ('Auto', 'Review')}

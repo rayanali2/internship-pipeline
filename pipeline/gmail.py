@@ -9,8 +9,16 @@ from pipeline.dedup import normalize
 from pipeline.http import pace
 
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send']
-APPLICATION_QUERY = 'newer_than:2d (subject:(application OR applying OR received) OR "thank you for applying" OR "we received your application") -category:promotions -category:social -unsubscribe'
-ACTION_QUERY = 'newer_than:2d (HackerRank OR CodeSignal OR "next steps" OR interview OR unfortunately) -category:promotions -unsubscribe'
+DIGEST_EXCLUSION = '-subject:"Internship digest"'
+APPLICATION_QUERY = 'newer_than:2d (subject:(application OR applying OR received) OR "thank you for applying" OR "we received your application") -category:promotions -category:social -unsubscribe ' + DIGEST_EXCLUSION
+ACTION_QUERY = 'newer_than:2d (HackerRank OR CodeSignal OR "next steps" OR interview OR unfortunately) -category:promotions -unsubscribe ' + DIGEST_EXCLUSION
+
+def is_own_digest(message):
+    if not message.get('subject', '').lstrip().casefold().startswith('internship digest'):
+        return False
+    own = {address.casefold() for _, address in getaddresses([os.getenv('DIGEST_TO', '')]) if address}
+    addresses = {address.casefold() for _, address in getaddresses([message.get('from', ''), message.get('to', '')]) if address}
+    return bool(own & addresses)
 
 class Gmail:
     def __init__(self):
@@ -30,12 +38,16 @@ class Gmail:
         return request.execute(num_retries=0)
 
     def search(self, query):
+        if DIGEST_EXCLUSION not in query:
+            query += ' ' + DIGEST_EXCLUSION
         messages, token = [], None
         while True:
             data = self.execute(self.service.users().messages().list(userId='me', q=query, pageToken=token, maxResults=100))
             for item in data.get('messages', []):
                 raw = self.execute(self.service.users().messages().get(userId='me', id=item['id'], format='full'))
                 headers = {h['name'].lower(): h['value'] for h in raw['payload'].get('headers', [])}
+                if is_own_digest(headers):
+                    continue
                 body = []
                 def walk(part):
                     if part.get('mimeType') == 'text/plain' and part.get('body', {}).get('data'):
