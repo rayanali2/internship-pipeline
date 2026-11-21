@@ -9,6 +9,17 @@ from pipeline.sources.common import text
 def shortlink(url):
     return urlsplit(url).hostname in ('zapply.jobs', 'go.vansh.nyc')
 
+def decoded(response):
+    apparent = response.apparent_encoding
+    if response.encoding != apparent:
+        for encoding in ('utf-8', apparent):
+            if encoding:
+                try:
+                    return response.content.decode(encoding)
+                except (UnicodeDecodeError, LookupError):
+                    pass
+    return response.text
+
 def resolve(url, http):
     for _ in range(5):
         response = http.get(url)
@@ -40,7 +51,7 @@ def body(url, http):
     response.raise_for_status()
     if invalid_destination(response.url):
         raise ValueError('Maintenance, error or login destination')
-    soup = BeautifulSoup(response.text, 'html.parser')
+    soup = BeautifulSoup(decoded(response), 'html.parser')
     descriptions = []
     def walk(value):
         if isinstance(value, dict):

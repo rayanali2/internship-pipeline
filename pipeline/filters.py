@@ -27,7 +27,9 @@ def research_eligible(title, posting_body):
         return True
     if not posting_body or not re.search(r'qualifications|requirements|responsibilities|enroll|pursu', posting_body, re.I):
         return False
-    degree = r'\b(?:Ph\.?D\.?|M\.?S\.?|MSc|master[’\x27]?s?|doctoral|doctorate)\b'
+    for apostrophe in ('â\x80\x99', 'â€™', 'â\x80\x98', 'â€˜'):
+        posting_body = posting_body.replace(apostrophe, "'")
+    degree = r'\b(?:Ph[.\s]*D\.?|M[.\s]*S\.?|MSc|master[’‘ʼ＇`´\x27]?s?|doctoral|doctorate)\b'
     enrollment = r'enroll\w*|pursu\w*|students?|program|degree|candidate|studying|working toward'
     return not bool(re.search(r'(?:'+enrollment+r').{0,160}'+degree+'|'+degree+r'.{0,160}(?:'+enrollment+r')', posting_body, re.I | re.S))
 
