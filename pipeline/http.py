@@ -7,6 +7,11 @@ import requests
 USER_AGENT = 'InternshipPipeline/1.0 (public internship tracker; Python requests)'
 _LAST = {}
 
+def invalid_destination(url):
+    parsed = urlsplit(url)
+    return bool(re.search(r'(?:^|[/_.-])(?:maintenance|error|login|log-in|signin|sign-in)(?:$|[/_.-])',
+                          (parsed.hostname or '') + parsed.path, re.I))
+
 def pace(host, interval=1.05):
     time.sleep(max(0, interval - (time.monotonic() - _LAST.get(host, 0))))
     _LAST[host] = time.monotonic()

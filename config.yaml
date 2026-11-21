@@ -42,7 +42,7 @@ watchlist:
   ashby: [notion, decagon, telus-digital, cohere]
   lever: [palantir, matchgroup]
 filters:
-  internship: '\bintern(?:ship)?\b|co-op|\bcoop\b|stagiaire'
+  internship: '\bintern(?:ship)?\b|\bco-op\b|\bcoop\b|\bstagiaire\b|\bstudent\b'
   excluded_titles: 'hardware|mechanical|electrical|sales\b|legal|human resources|finance|accounting|civil engineer|chemical|manufacturing|supply chain'
   categories:
     AI/ML: '\bAI\b|machine learning|\bML\b|LLM|data scien|deep learning|artificial intelligence|computer vision'
@@ -50,7 +50,7 @@ filters:
     PM: 'product manag|technical program manag|\bAPM\b|product engineer|forward.deployed'
     Data: 'data engineer|data infrastructure|analytics engineer|data analy|\bdata intern\b'
     SWE: 'software|developer|backend|front.end|full.stack|platform|infrastructure|\bSWE\b|devops|cybersecurity|information security'
-  canada: '\bcanada\b|toronto|vancouver|waterloo|montreal|montréal|ottawa|calgary|edmonton|winnipeg|quebec|\b(?-i:ON|BC|QC|AB|NS|NB|SK|MB|NL|PE)\b'
-  us: 'united states|\bUSA?\b|san francisco|new york|seattle|boston|austin|california|texas|virginia|massachusetts|illinois|washington|\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b'
+  canada: '\b(?:canada|ontario|british columbia|qu[eé]bec|alberta|nova scotia|new brunswick|saskatchewan|manitoba|newfoundland(?: and labrador)?|prince edward island|yukon|northwest territories|nunavut)\b|\b(?-i:ON|BC|QC|AB|NS|NB|SK|MB|NL|PE|YT|NT|NU)\b'
+  us: '\b(?:united states|USA?|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|district of columbia|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming)\b|\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b'
   foreign_only: '\bUK\b|united kingdom|london|germany|france|india|singapore|china|japan|australia|ireland|poland|netherlands|spain'
   us_eligible_companies: [Google, Microsoft, Meta, Amazon, Apple, NVIDIA, Airbnb, Stripe, Lyft, Roblox, Databricks, Cloudflare, Coinbase, Affirm, DoorDash, doordashusa, addepar1, MongoDB, Pinterest, xai, towerresearchcapital, workstream, Notion, Decagon, telus-digital, Cohere, Palantir, MatchGroup, TikTok, ByteDance, Snowflake, Uber, Tesla, Salesforce, Adobe, IBM, Intel, Qualcomm, Oracle, Netflix, Figma, OpenAI, Anthropic, Jane Street, Citadel, D. E. Shaw, Bloomberg, Capital One, JPMorgan Chase, Goldman Sachs, Cisco, Dell, ServiceNow, Teradata, Jabil, Wurl, Ramp, Datadog]

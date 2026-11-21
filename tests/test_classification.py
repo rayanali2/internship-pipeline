@@ -5,7 +5,7 @@ from google import genai
 from pipeline.classify import classify
 from pipeline.models import Job
 
-RESULT = {'tier':'T1', 'category':'SWE', 'region':'Canada', 'resume_variant':'Backend', 'flags':[], 'term_ok':True, 'deadline':None, 'fit_note':'Lead with Ray.'}
+RESULT = {'tier':'T1', 'category':'SWE', 'region':'Canada', 'resume_variant':'Backend', 'flags':[], 'term_ok':True, 'advanced_degree_only':False, 'deadline':None, 'fit_note':'Lead with Ray.'}
 
 def test_schema_compatible_and_strict_validation(monkeypatch):
     calls = []
@@ -19,6 +19,7 @@ def test_schema_compatible_and_strict_validation(monkeypatch):
         def generate_content(self, **kwargs):
             calls.append(kwargs)
             assert 'additionalProperties' not in kwargs['config']['response_schema']['items']
+            assert 'advanced_degree_only' in kwargs['config']['response_schema']['items']['required']
             return SimpleNamespace(text=json.dumps([RESULT]))
     monkeypatch.setenv('GEMINI_API_KEY', 'test-not-a-secret')
     monkeypatch.setenv('LLM_PROVIDER', 'gemini')

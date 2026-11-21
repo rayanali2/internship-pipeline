@@ -2,14 +2,15 @@ from datetime import datetime, timezone, date
 import json
 import logging
 from pathlib import Path
+from urllib.parse import urlsplit
 from pipeline import classify, healthcheck, outreach, gmail, digest
 from pipeline.config import load
-from pipeline.http import PoliteSession, is_jobright
+from pipeline.http import PoliteSession, is_jobright, invalid_destination
 from pipeline.notion import Notion
 from pipeline.sources import discover
 from pipeline.sources.jobright import resolve as resolve_jobright
 from pipeline.filters import region
-from pipeline.dedup import match_existing, clean_url, identify, unique
+from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator
 
 def empty_report():
     return {'date': date.today().isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
@@ -24,7 +25,7 @@ def proposed(job, result, config):
     note = result['fit_note'] + (' · ⚠️ term not stated' if job.term_unclear else '')
     age = max(0, (datetime.now(timezone.utc) - job.posted).days) if job.posted else '?'
     values = {'Company Name': job.company, 'Position': job.title, 'Status': 'Wishlist',
-        'Tier': 'T1 (Canada)' if tier == 'T1' else 'T2 (US / reach)', 'Category': result['category'], 'Region': r,
+        'Tier': tier, 'Category': result['category'], 'Region': r,
         'Location': job.location, 'Website': clean_url(job.url), 'Job ID': job.job_id, 'Source': job.source,
         'Resume Variant': result['resume_variant'], 'Flags': list(dict.fromkeys(flags)),
         'Notes': f'[{tier}] posted {age}d via {job.source} · {note}'}
@@ -47,6 +48,8 @@ def add_jobs(jobs, rows, notion, http, config, report):
             try:
                 response = http.get(job.url)
                 response.raise_for_status()
+                if invalid_destination(response.url) or (aggregator(response.url) and urlsplit(response.url).path.strip('/') in ('', 'jobs')):
+                    raise ValueError('Redirected to maintenance, error or login page; keeping source URL')
                 job.url = clean_url(response.url)
                 job.job_id = identify(job.url)
             except Exception as exc:
@@ -65,17 +68,19 @@ def add_jobs(jobs, rows, notion, http, config, report):
     candidates = []
     # Fetch deadlines before ranking; each candidate URL is fetched at most once (HTTP cache).
     for job in new:
-        values, skip = healthcheck.check_deadline(job, http)
+        values, skip = healthcheck.check_deadline(job, http, report['errors'])
         if not skip:
             candidates.append((job, values))
-    candidates.sort(key=lambda pair: (region(pair[0].location, config) != 'Canada', pair[1].get('Application Deadline', '9999'), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
+    candidates.sort(key=lambda pair: (region(pair[0].location, config) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
     candidates = candidates[:min(25, config['max_new'])]
     added = 0
     for start in range(0, len(candidates), 15):
         batch = candidates[start:start+15]
         results = classify.classify([j for j, _ in batch])
         for (job, deadlines), result in zip(batch, results):
-            if result and not result['term_ok']:
+            if match_existing(job, rows):
+                continue
+            if result and (not result['term_ok'] or result['advanced_degree_only']):
                 continue
             if result is None:
                 report['errors'].append(f'{job.company} / {job.title}: ⚠️ unclassified (LLM not configured, quota or response error)')
@@ -99,6 +104,8 @@ def backfill(rows, inventory, notion, errors):
         matches = [j for j in inventory if match_existing(j, [row]) and len(match_existing(j, rows)) == 1]
         ids = {j.job_id for j in matches if j.job_id}
         url_matches = {j.job_id for j in matches if row.get('Website') and clean_url(row['Website']) == clean_url(j.url)}
+        if row.get('Website') and not urlsplit(row['Website']).path.strip('/') and not url_matches:
+            continue
         confident = url_matches if len(url_matches) == 1 else ids
         if len(confident) != 1:
             continue

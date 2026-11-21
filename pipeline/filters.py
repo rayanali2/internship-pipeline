@@ -9,10 +9,10 @@ def term_status(value):
 
 def region(location, config):
     f = config['filters']
-    if re.search(f['canada'], location, re.I):
-        return 'Canada'
     if re.search(f['us'], location, re.I):
         return 'US'
+    if re.search(f['canada'], location, re.I):
+        return 'Canada'
     if re.search(f['foreign_only'], location, re.I):
         return None
     return 'Remote/Other' if re.search('remote|anywhere|worldwide', location, re.I) else None
@@ -25,7 +25,7 @@ def rejection_reason(job, config, fresh=True, now=None):
     body = job.title + ' ' + job.body + ' ' + job.term
     if not job.active or any(x in body for x in ('🔒', '🎓')):
         return 'active'
-    if not re.search(f['internship'], body, re.I):
+    if not re.search(f['internship'], job.title, re.I):
         return 'internship'
     if re.search(f['excluded_titles'], job.title, re.I):
         return 'title'
@@ -35,7 +35,10 @@ def rejection_reason(job, config, fresh=True, now=None):
     job.term_unclear = term is None
     if job.source.startswith('jobright') and term is not True:
         return 'jobright_term'
-    if re.search(r'(?:Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:Ph\.?D|master\W?s)|^(?:PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
+    advanced_title = re.search(r'\b(?:MBA|Ph\.?D\.?|masters?|master[’\x27]s|MSc|MS)\b', job.title, re.I)
+    if advanced_title and not re.search(r'bachelor|undergrad', job.title, re.I):
+        return 'degree'
+    if re.search(r'(?:MBA|Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:MBA|Ph\.?D|master\W?s)|^(?:MBA|PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
         return 'degree'
     if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,25}(?:citizen|clearance)', body, re.I):
         return 'citizenship'

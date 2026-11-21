@@ -5,7 +5,7 @@ from dateutil import parser
 from pipeline.dedup import aggregator, company_title, identify
 from pipeline.sources import greenhouse, ashby, lever
 from pipeline.sources.common import text
-from pipeline.http import is_jobright
+from pipeline.http import is_jobright, invalid_destination
 
 CLOSED = r'no longer accepting|position has been filled|job not found|no longer available'
 RESTRICTED = r'US citizens? only|U\.?S\.? citizenship|(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|must.{0,25}(?:citizen|clearance)'
@@ -20,11 +20,13 @@ def deadline_from_text(content):
         result -= timedelta(days=1)
     return result.isoformat()
 
-def check_deadline(job, http):
+def check_deadline(job, http, errors=None):
     if aggregator(job.url) and not (is_jobright(job.url) and http.jobright_page_allowed(job.url)):
         return {'Deadline Type': 'Not checked'}, False
     try:
         response = http.get(job.url)
+        if invalid_destination(response.url):
+            raise ValueError('Maintenance, error or login destination')
         if response.status_code in (404, 410):
             return {}, True
         response.raise_for_status()
@@ -36,7 +38,9 @@ def check_deadline(job, http):
         if deadline:
             result['Application Deadline'] = deadline
         return result, bool(deadline and deadline < date.today().isoformat())
-    except Exception:
+    except Exception as exc:
+        if errors is not None:
+            errors.append(f'Deadline {job.company}: {type(exc).__name__}: {exc}')
         return {'Deadline Type': 'Not checked'}, False
 
 def workday_api(url):
@@ -58,8 +62,6 @@ def live(row, http):
         kind, board, key = job_id.split(':', 2)
         module = {'greenhouse': greenhouse, 'ashby': ashby, 'lever': lever}[kind]
         response = http.get(module.URL.format(board))
-        if response.status_code == 404:
-            return False
         response.raise_for_status()
         return any(j.job_id == job_id and j.active for j in module.parse(response.json(), board))
     api = workday_api(url)
@@ -67,12 +69,12 @@ def live(row, http):
     if smart:
         api = f'https://api.smartrecruiters.com/v1/companies/{smart[1]}/postings/{smart[2]}'
     response = http.get(api or url)
+    if invalid_destination(response.url):
+        raise ValueError('Maintenance, error or login destination')
     if response.status_code in (404, 410):
         return False
     response.raise_for_status()
     if api and 'myworkdayjobs' in api and response.json().get('postingAvailable') is False:
-        return False
-    if 'eightfold.ai' in url and response.url != url:
         return False
     return not bool(re.search(CLOSED, text(response.text), re.I))
 
