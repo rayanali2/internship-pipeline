@@ -175,7 +175,7 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             # Read Gmail signals without changing Notion in the digest-only workflow.
             if command == 'digest' and mailbox:
                 report['actions'].extend(step('digest_action_scan', lambda: mailbox.search(gmail.ACTION_QUERY), []))
-                report['confirmations'].extend(step('digest_confirmation_scan', lambda: [m for m in mailbox.search(gmail.APPLICATION_QUERY) if len(gmail.match_application(m, rows)) != 1], []))
+                report['confirmations'].extend(step('digest_confirmation_scan', lambda: [m for m in mailbox.search(gmail.APPLICATION_QUERY) if len(matches := gmail.match_application(m, rows)) != 1 or not gmail.application_update_allowed(matches[0])], []))
             title, html = digest.render(rows, report)
             print(title)
             if preview:

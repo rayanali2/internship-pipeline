@@ -69,17 +69,32 @@ class Gmail:
 def match_application(message, rows):
     content = normalize(message['subject'] + ' ' + message['body'])
     sender = normalize(message['from'])
-    candidates = [r for r in rows if r.get('Status') in ('Wishlist', 'Preparing')
-                  and len(normalize(r.get('Company Name', ''))) >= 3
+    candidates = [r for r in rows if len(normalize(r.get('Company Name', ''))) >= 3
                   and (normalize(r['Company Name']) in content or normalize(r['Company Name']) in sender)]
-    if len(candidates) <= 1:
-        if not candidates:
-            return []
-        tokens = set(re.findall(r'[a-z]+', candidates[0].get('Position', '').lower())) - {'intern', 'internship', 'summer', 'the', 'and', 'of', 'co', 'op'}
-        message_tokens = set(re.findall(r'[a-z]+', (message['subject'] + ' ' + message['body']).lower()))
-        return candidates if tokens & message_tokens else []
-    exact = [r for r in candidates if normalize(r.get('Position', '')) in content]
-    return exact if len(exact) == 1 else candidates
+    exact = [r for r in candidates if normalize(r.get('Position', '')) and normalize(r['Position']) in content]
+    if exact:
+        longest = max(len(normalize(r['Position'])) for r in exact)
+        return [r for r in exact if len(normalize(r['Position'])) == longest]
+    def tokens(value):
+        words = re.findall(r'[a-z]+', value.lower())
+        return { {'engineering':'engineer', 'applications':'application', 'systems':'system'}.get(w, w)
+                 for w in words if w not in {'intern', 'internship', 'summer', 'winter', 'spring', 'fall', 'the', 'and', 'of', 'co', 'op', 'student'} }
+    message_tokens = tokens(message['subject'] + ' ' + message['body'])
+    ranked = []
+    for row in candidates:
+        title_tokens = tokens(row.get('Position', ''))
+        hits = title_tokens & message_tokens
+        if len(hits) >= 2 and hits - {'software', 'engineer', 'developer', 'technical'}:
+            ranked.append((len(hits) / len(title_tokens), row))
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    if ranked and ranked[0][0] >= .85 and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= .2):
+        return [ranked[0][1]]
+    return candidates if len(candidates) > 1 else []
+
+def application_update_allowed(row):
+    return row.get('Status') in ('Wishlist', 'Preparing') and not re.search(
+        r'\bnot\s+applied\b|\b(?:application\s+(?:(?:was|has been|is)\s+)?)?(?:dropped|withdrawn)\b',
+        row.get('Notes', ''), re.I)
 
 def detect(rows, notion, gmail, report):
     count = 0
@@ -95,7 +110,7 @@ def detect(rows, notion, gmail, report):
         if not re.search(r'thank you for (?:applying|your application)|we (?:have )?received your application|application (?:was |has been )?(?:received|submitted)|thank you for your interest', message['subject'] + ' ' + message['body'], re.I):
             continue
         matches = match_application(message, rows)
-        if len(matches) == 1:
+        if len(matches) == 1 and application_update_allowed(matches[0]):
             row = matches[0]
             notion.update(row, {'Status': 'Applied', 'Date Applied': message['date'],
                 'Notes': row.get('Notes', '') + ' · confirmed by email ' + message['date']})
