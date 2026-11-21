@@ -32,7 +32,7 @@ Enable Gmail API in Google Cloud. Configure the OAuth consent screen and add you
 python scripts/get_gmail_token.py
 ```
 
-This uses `InstalledAppFlow.run_local_server(port=0)` and opens your local browser; approve `gmail.readonly` and `gmail.send`. Copy the printed refresh token directly into `GMAIL_REFRESH_TOKEN` locally/GitHub Secrets. It is not saved to a file. Do not paste the token into issues or logs. Testing-mode OAuth refresh tokens can expire after seven days: move the consent app out of testing when appropriate. No compose/modify scope is requested. The only send operation constructs a digest addressed directly to `DIGEST_TO`; there is no arbitrary-recipient send interface.
+This uses `InstalledAppFlow.run_local_server(port=0)` and opens your local browser; approve `gmail.readonly` and `gmail.send`. Copy the printed refresh token directly into `GMAIL_REFRESH_TOKEN` locally/GitHub Secrets. It is not saved to a file. Do not paste the token into issues or logs. **Google OAuth apps in Testing mode issue refresh tokens that expire after seven days for these Gmail scopes.** Before relying on unattended runs, use **Publish app** on the OAuth consent screen / Audience page to move to Production, then generate a fresh refresh token and replace the local and GitHub secret values. Publishing is not the same as completing Google's verification; follow any account-specific consent or verification requirements. No compose/modify scope is requested. The only send operation constructs a digest addressed directly to `DIGEST_TO`; there is no arbitrary-recipient send interface.
 
 ## Run manually
 
@@ -53,7 +53,7 @@ python -m pipeline run
 python -m pipeline digest
 ```
 
-`--dry-run` works with **only `NOTION_TOKEN`**: missing LLM key yields `⚠️ unclassified`; missing Gmail configuration is recorded and Gmail steps skip. Proposed new rows and health/backfill updates print as property/value tables; requested values are followed by the schema-approved write-property names. No Notion writes, Gmail sends or automatic run-report file writes occur in dry-run. `--digest-preview PATH` is also read-only and writes only the explicitly requested HTML preview. Real Notion dry-run, one real write, and Gmail delivery must be checked after credentials and database sharing are ready. HTML is responsive and escaped, but has not yet been visually checked in an email client or on mobile.
+`--dry-run` works with **only `NOTION_TOKEN`**: missing LLM key yields `⚠️ unclassified`; missing Gmail configuration is recorded and Gmail steps skip. Proposed new rows and health/backfill updates print as property/value tables; requested values are followed by the schema-approved write-property names. No Notion writes, Gmail sends or automatic run-report file writes occur in dry-run. `--digest-preview PATH` is also read-only and writes only the explicitly requested HTML preview. Live Notion writes/readback and Gmail digest delivery have been exercised. A full-page digest preview was visually checked in headless Chrome at 390px width with no horizontal overflow; email-client-specific rendering still needs checking.
 
 Each step is isolated; errors are printed in the final summary and collected for the digest. A real pipeline run saves `artifacts/run-report.json` (contains private message subjects/links and row IDs: keep private). The pipeline workflow uploads it as a short-lived artifact; the digest workflow downloads the latest completed main-branch run. Missing, unreadable or stale reports are explicitly noted in the digest. Do not commit report files. Repeated manual digest runs send again; use dry-run/preview to inspect instead.
 
@@ -67,21 +67,41 @@ Public requests use an identifying User-Agent, run-local GET caching, manual red
 
 Classification: one `classify(batch)` function; maximum 15 per call, body truncated to 4k characters, strict Pydantic/JSON response schema for Gemini, validated JSON mode for OpenAI. `LLM_PROVIDER=gemini` is default; optional `LLM_PROVIDER=openai` uses `OPENAI_API_KEY` and the configured mini model (add that secret yourself if selecting OpenAI). Failed/quota-limited batches degrade to unclassified. 429/503/404 have bounded exponential backoff with configured fallback models. `gemini-2.5-flash` appeared in public docs but was **404/retired for the provided key**; the current configured `gemini-3.5-flash-lite` returned 200 in the setup probe; `gemini-3.8-flash` returned 503 and is a fallback. Model availability varies; update IDs in config as needed.
 
-Outreach defaults to **To find + LinkedIn, no draft** for newly confirmed applications. The separate Claude task owns lanes/drafts. Set `DRAFT_OUTREACH: true` only to enable the optional Gemini fallback draft. Sent/reply matching reads Gmail; it never sends those drafts. Application updates require a single company+role match; ambiguous emails go to Needs confirmation. OA/interview/rejection signals are advisory, not automatic status changes.
+Outreach defaults to **To find + LinkedIn, no draft** for newly confirmed applications. The separate Claude task owns lanes/drafts. Set `DRAFT_OUTREACH: true` only to enable the optional Gemini fallback draft. Sent/reply matching reads Gmail; it never sends those drafts. Application matching compares role titles across all of a company's rows, regardless of Status. Only a confident Wishlist/Preparing match may become Applied. Already-Applied/later matches, ambiguity, and Notes saying not applied, dropped or withdrawn go to Needs confirmation instead. OA/interview/rejection signals are advisory, not automatic status changes.
 
 ## GitHub Actions
 
-Create a **private** GitHub repository, add a remote and push main yourself when ready (this project is initially local only). Add the six secrets, enable Actions and review the first dry-run before enabling real writes.
+The repository is `rayanali2/internship-pipeline`. For a new installation, create a **private** repository, push main, add the six repository secrets above, and enable Actions. Review a dry-run before allowing real writes. GitHub CLI commands below require an authenticated `gh` session or a process-local `GH_TOKEN` with repository/Actions access; that token is separate from the six pipeline secrets and must not be committed.
 
 * `.github/workflows/pipeline.yml`: `0 11 * * *`, steps 1–5 via `python -m pipeline run`.
 * `.github/workflows/digest.yml`: `0 13 * * *`, step 6 via `python -m pipeline digest`.
-* Both support **workflow_dispatch** in the Actions UI. Crons are fixed UTC as requested; at 13:00 UTC the digest is 08:00 Toronto standard time / 09:00 daylight time. Actions scheduled delivery is best effort. Claude triage should run between the two workflows (~07:15 standard time).
+* Both support **workflow_dispatch** in the Actions UI. Pipeline has a boolean **dry_run** input, default **false**. Check it for a read-only validation; leaving it unchecked permits real writes. Scheduled runs do not supply the input and continue to write normally.
+* Crons are fixed UTC: the pipeline is 06:00 Toronto standard time / 07:00 daylight time; the digest is 08:00 standard / 09:00 daylight time. Actions scheduled delivery is best effort. Claude triage should run between the two workflows (~07:15 standard time).
+
+```sh
+# Read-only Actions validation (all six secrets remain available):
+gh workflow run pipeline.yml --repo rayanali2/internship-pipeline --ref main -f dry_run=true
+gh run list --repo rayanali2/internship-pipeline --workflow pipeline.yml --limit 1
+gh run watch RUN_ID --repo rayanali2/internship-pipeline --exit-status
+
+# REAL writes; omit dry_run or explicitly set it false only when intended:
+gh workflow run pipeline.yml --repo rayanali2/internship-pipeline --ref main -f dry_run=false
+
+# Sends another real email to DIGEST_TO; run after the pipeline finishes:
+gh workflow run digest.yml --repo rayanali2/internship-pipeline --ref main
+```
+
+A dry-run prints proposals in the Actions log but intentionally produces no `run-report.json` artifact. If digest follows a dry-run, its best-effort report download may find no artifact; the digest still sends and explicitly notes the missing preceding report. Repeated manual digests send repeated emails.
 
 ## Live source verification and tests
 
 All configured feed URLs and all 20 ATS board slugs were checked with paced `curl` and an identifying User-Agent on **2026-11-21 UTC**. Every configured URL/slug returned **200**. No starter watchlist slugs were dropped. Repeat manually with `python scripts/verify_sources.py` to generate `artifacts/source-verification.json` and raw responses locally. The entire `artifacts/` directory is ignored and is not part of the committed project.
 
-Dead optional sources, not configured:
+### Dropped slugs and unavailable optional sources
+
+**Dropped ATS watchlist slugs: none.** All 20 starter Greenhouse/Ashby/Lever slugs returned 200 in the dated check above and remain in `config.yaml`. This is a point-in-time check, not a guarantee of future availability.
+
+Dead optional GitHub sources, not configured (the configured 2026-named Jobright feeds are used instead):
 * `jobright-ai/2027-Software-Engineer-Internship/master/README.md` — 404
 * `jobright-ai/2027-Product-Management-Internship/master/README.md` — 404
 * `jobright-ai/2027-Data-Analysis-Internship/master/README.md` — 404
@@ -93,6 +113,6 @@ pytest -q
 python -m pipeline discover-preview
 ```
 
-The second command is a **live public-source smoke check**, not literally offline: it is independent of private services and credentials, and prints per-source pre-filter/accepted counts, cross-source unique total, and the Canadian feed's remaining count after each filter. Deadline checks, Notion dedup, and LLM classification are not run by discovery preview. End-to-end acceptance remains pending actual database access and Gmail OAuth.
+The second command is a **live public-source smoke check**, not literally offline: it is independent of private services and credentials, and prints per-source pre-filter/accepted counts, cross-source unique total, and the Canadian feed's remaining count after each filter. Deadline checks, Notion dedup, and LLM classification are not run by discovery preview. Live discovery can change between dry-run and execution; a real run recomputes proposals rather than applying a frozen approval snapshot.
 
 Canadian feed investigation (2026-11-21): its newest rows are dated **November 17**, older than 48 hours; zero new candidates is expected, not a freshness-parser failure. Without the freshness filter, many Canadian roles qualify. The parser now also retains closed rows with no Apply link in the inventory (for health checks), and categories recognize Computer Vision Intern / Data Intern. Frozen-date fixture tests show the newest qualifying rows are accepted when actually fresh; the freshness cutoff was not relaxed.
