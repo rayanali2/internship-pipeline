@@ -4,6 +4,10 @@ from pipeline.http import PoliteSession
 
 BASE = 'https://api.notion.com/v1/'
 
+def guard_closure(values, status):
+    if (values.get('Deadline Type') == 'Closed' or 'Closed?' in values.get('Flags', [])) and status not in ('Wishlist', 'Preparing'):
+        raise ValueError('Closure writes require Wishlist or Preparing status')
+
 def decode(page):
     row = {'id': page['id'], 'created_time': page.get('created_time', '')}
     for name, prop in page['properties'].items():
@@ -83,6 +87,7 @@ class Notion:
         return result
 
     def create(self, values):
+        guard_closure(values, values.get('Status'))
         properties = self.encode(values)
         if self.dry_run:
             self.proposals.append(('NEW', values, properties))
@@ -90,6 +95,8 @@ class Notion:
         return decode(self.call('POST', 'pages', json={'parent': {'type': 'data_source_id', 'data_source_id': self.source}, 'properties': properties}))
 
     def update(self, row, values):
+        guard_closure(values, row.get('Status'))
+        guard_closure(values, values.get('Status', row.get('Status')))
         properties = self.encode(values)
         if self.dry_run:
             self.proposals.append(('UPDATE ' + row['id'], values, properties))

@@ -19,6 +19,18 @@ def region(location, config):
 
 FILTER_STAGES = ('active', 'internship', 'title', 'term', 'jobright_term', 'degree', 'citizenship', 'location', 'sponsorship', 'us_company', 'category', 'jobright_data', 'freshness')
 
+def research_intern(title):
+    return bool(re.search(r'\bresearch(?:er)?\b.*\bintern(?:ship)?\b|\bintern(?:ship)?\b.*\bresearch\b', title, re.I))
+
+def research_eligible(title, posting_body):
+    if not research_intern(title):
+        return True
+    if not posting_body or not re.search(r'qualifications|requirements|responsibilities|enroll|pursu', posting_body, re.I):
+        return False
+    degree = r'\b(?:Ph\.?D\.?|M\.?S\.?|MSc|master[’\x27]?s?|doctoral|doctorate)\b'
+    enrollment = r'enroll\w*|pursu\w*|students?|program|degree|candidate|studying|working toward'
+    return not bool(re.search(r'(?:'+enrollment+r').{0,160}'+degree+'|'+degree+r'.{0,160}(?:'+enrollment+r')', posting_body, re.I | re.S))
+
 def rejection_reason(job, config, fresh=True, now=None):
     now = now or datetime.now(timezone.utc)
     f = config['filters']
@@ -29,6 +41,12 @@ def rejection_reason(job, config, fresh=True, now=None):
         return 'internship'
     if re.search(f['excluded_titles'], job.title, re.I):
         return 'title'
+    if re.search(r'\b(?:VLSI|ASIC|RTL|FPGA|silicon|physical design|CAD timing)\b|verification engineer.*\bhardware\b|hardware.*verification engineer', job.title, re.I):
+        return 'title'
+    if re.search(r'verification engineer', job.title, re.I) and re.search(r'hardware|ASIC|RTL|SystemVerilog|silicon|FPGA', body, re.I):
+        return 'title'
+    if re.search(r'\bproduct designer\b|\b(?:UX|UI)(?:\s*[/&-]\s*(?:UX|UI))?\s+designer\b', job.title, re.I):
+        return 'category'
     term = term_status(body)
     if term is False:
         return 'term'
@@ -46,6 +64,8 @@ def rejection_reason(job, config, fresh=True, now=None):
     if r is None:
         return 'location'
     if r == 'US':
+        if re.search(r'\bremote\b', job.location, re.I):
+            return 'location'
         if any(x in body for x in ('🛂', '🇺🇸')) or re.search(r'no sponsorship|not.{0,25}sponsor|unable.{0,20}sponsor', body, re.I):
             return 'sponsorship'
         if normalize(job.company) not in {normalize(c) for c in f['us_eligible_companies']}:

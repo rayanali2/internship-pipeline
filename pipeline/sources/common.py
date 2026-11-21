@@ -5,6 +5,7 @@ from bs4 import BeautifulSoup
 from dateutil import parser
 from pipeline.models import Job
 from pipeline.dedup import identify, clean_url, aggregator
+from pipeline.http import is_jobright
 
 def text(value):
     value = str(value).replace(r'\|', '|')
@@ -58,9 +59,11 @@ def tables(content, source, now=None):
         for h, cell in zip(header, cells):
             if h != 'company':
                 urls.extend(links(cell))
+            else:
+                urls.extend(u for u in links(cell) if re.search(r'/(?:jobs?|careers)/.+', u))
         if not title or (not urls and '🔒' not in ' '.join(values)):
             continue
-        url = next((u for u in urls if not aggregator(u)), urls[0] if urls else '')
+        url = next((u for u in urls if not aggregator(u)), next((u for u in urls if not is_jobright(u)), urls[0] if urls else ''))
         age = next((fields[k] for k in ('age', 'date posted', 'posted') if k in fields), '')
         age_match = re.fullmatch(r'(\d+)\s*(h|d|mo)', age)
         age_days = int(age_match[1]) * {'h': 1/24, 'd': 1, 'mo': 30}[age_match[2]] if age_match else None

@@ -34,6 +34,8 @@ deadline ISO YYYY-MM-DD or null; Workday accepted-until-day-prior means subtract
 fit_note is ONE short line suggesting a relevant project plus caveat. Projects: Magic Hour (YC W24) current SWE & Growth
 intern Python/TS; Ray multi-agent LLM assistant RAG pgvector tool calling Ollama; Closet Agent/DemoFork LLM agents RAG
 Next.js; UniMate Next.js FastAPI; Margin Next.js/TS real users; LOOK SwiftUI iOS; hackathon Best Use of Snowflake.
+Never claim or infer a season/year term in fit_note unless the input posting text explicitly states that term.
+If the term is unstated, do not assume summer availability; state that the term needs confirmation.
 '''
 
 def classify(batch):

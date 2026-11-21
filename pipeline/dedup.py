@@ -1,6 +1,7 @@
 import re
 import unicodedata
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+from pipeline.http import is_jobright
 
 def clean_url(url):
     p = urlsplit(url)
@@ -45,7 +46,7 @@ def unique(jobs):
                       and normalize(old.location) == normalize(job.location) and same_title(old.title, job.title)), None)
         if index is None:
             found.append(job)
-        elif aggregator(found[index].url) and not aggregator(job.url):
+        elif (is_jobright(found[index].url) and not is_jobright(job.url)) or (aggregator(found[index].url) and not aggregator(job.url)):
             found[index] = job
     seen, result = set(), []
     for job in found:

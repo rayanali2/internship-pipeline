@@ -1,15 +1,16 @@
 from datetime import datetime, timezone, date
 import json
 import logging
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
-from pipeline import classify, healthcheck, outreach, gmail, digest
+from pipeline import classify, healthcheck, outreach, gmail, digest, postings
 from pipeline.config import load
 from pipeline.http import PoliteSession, is_jobright, invalid_destination
 from pipeline.notion import Notion
 from pipeline.sources import discover
 from pipeline.sources.jobright import resolve as resolve_jobright
-from pipeline.filters import region
+from pipeline.filters import region, keep, research_eligible
 from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator
 
 def empty_report():
@@ -22,7 +23,11 @@ def proposed(job, result, config):
     flags = list(result['flags'])
     if any(host in job.url.lower() for host in ('myworkdayjobs', 'taleo', 'icims', 'successfactors', 'oracle')):
         flags.append('Account required')
-    note = result['fit_note'] + (' · ⚠️ term not stated' if job.term_unclear else '')
+    fit_note = result['fit_note']
+    if job.term_unclear:
+        fit_note = re.sub(r'\b(?:summer|winter|spring|fall|autumn|may|june|july|august|september)(?:\s+20\d{2})?\b|\b20\d{2}\b', '', fit_note, flags=re.I)
+        fit_note = re.sub(r'\s+', ' ', fit_note).strip()
+    note = fit_note + (' · ⚠️ term not stated' if job.term_unclear else '')
     age = max(0, (datetime.now(timezone.utc) - job.posted).days) if job.posted else '?'
     values = {'Company Name': job.company, 'Position': job.title, 'Status': 'Wishlist',
         'Tier': tier, 'Category': result['category'], 'Region': r,
@@ -44,13 +49,9 @@ def add_jobs(jobs, rows, notion, http, config, report):
                     job.job_id = identify(direct)
             except Exception as exc:
                 report['errors'].append(f'Jobright public page {job.company}: {type(exc).__name__}: {exc}')
-        elif 'go.vansh.nyc/' in job.url or 'zapply.jobs/l/' in job.url:
+        elif postings.shortlink(job.url):
             try:
-                response = http.get(job.url)
-                response.raise_for_status()
-                if invalid_destination(response.url) or (aggregator(response.url) and urlsplit(response.url).path.strip('/') in ('', 'jobs')):
-                    raise ValueError('Redirected to maintenance, error or login page; keeping source URL')
-                job.url = clean_url(response.url)
+                job.url = postings.resolve(job.url, http)
                 job.job_id = identify(job.url)
             except Exception as exc:
                 report['errors'].append(f'Redirect {job.company}: {type(exc).__name__}: {exc}')
@@ -68,6 +69,18 @@ def add_jobs(jobs, rows, notion, http, config, report):
     candidates = []
     # Fetch deadlines before ranking; each candidate URL is fetched at most once (HTTP cache).
     for job in new:
+        fetched_body = None
+        try:
+            fetched_body = postings.body(job.url, http)
+            if fetched_body:
+                job.body = fetched_body
+        except Exception as exc:
+            report['errors'].append(f'Posting {job.company}: {type(exc).__name__}: {exc}')
+        if not research_eligible(job.title, fetched_body):
+            report['errors'].append(f'Filtered research role {job.company} / {job.title}: unavailable body or graduate enrollment')
+            continue
+        if not keep(job, config):
+            continue
         values, skip = healthcheck.check_deadline(job, http, report['errors'])
         if not skip:
             candidates.append((job, values))
