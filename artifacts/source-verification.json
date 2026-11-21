@@ -1,0 +1,172 @@
+[
+  {
+    "name": "simplify_json",
+    "url": "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json",
+    "status": "200"
+  },
+  {
+    "name": "simplify",
+    "url": "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md",
+    "status": "200"
+  },
+  {
+    "name": "canadian",
+    "url": "https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md",
+    "status": "200"
+  },
+  {
+    "name": "vanshb03",
+    "url": "https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/README.md",
+    "status": "200"
+  },
+  {
+    "name": "speedyapply",
+    "url": "https://raw.githubusercontent.com/speedyapply/2027-SWE-College-Jobs/main/README.md",
+    "status": "200"
+  },
+  {
+    "name": "zapply",
+    "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+    "status": "200"
+  },
+  {
+    "name": "zapply_canada",
+    "url": "https://raw.githubusercontent.com/zapplyjobs/Canada-Internships-2027/main/README.md",
+    "status": "200"
+  },
+  {
+    "name": "zapply_ml",
+    "url": "https://raw.githubusercontent.com/zapplyjobs/awesome-ml-internships-2027/main/README.md",
+    "status": "200"
+  },
+  {
+    "name": "jobright_Software-Engineer_2027",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2027-Software-Engineer-Internship/master/README.md",
+    "status": "404"
+  },
+  {
+    "name": "jobright_Software-Engineer_2026",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2026-Software-Engineer-Internship/master/README.md",
+    "status": "200"
+  },
+  {
+    "name": "jobright_Product-Management_2027",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2027-Product-Management-Internship/master/README.md",
+    "status": "404"
+  },
+  {
+    "name": "jobright_Product-Management_2026",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2026-Product-Management-Internship/master/README.md",
+    "status": "200"
+  },
+  {
+    "name": "jobright_Data-Analysis_2027",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2027-Data-Analysis-Internship/master/README.md",
+    "status": "404"
+  },
+  {
+    "name": "jobright_Data-Analysis_2026",
+    "url": "https://raw.githubusercontent.com/jobright-ai/2026-Data-Analysis-Internship/master/README.md",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_lyft",
+    "url": "https://boards-api.greenhouse.io/v1/boards/lyft/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_roblox",
+    "url": "https://boards-api.greenhouse.io/v1/boards/roblox/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_databricks",
+    "url": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_cloudflare",
+    "url": "https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_coinbase",
+    "url": "https://boards-api.greenhouse.io/v1/boards/coinbase/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_affirm",
+    "url": "https://boards-api.greenhouse.io/v1/boards/affirm/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_doordashusa",
+    "url": "https://boards-api.greenhouse.io/v1/boards/doordashusa/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_addepar1",
+    "url": "https://boards-api.greenhouse.io/v1/boards/addepar1/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_mongodb",
+    "url": "https://boards-api.greenhouse.io/v1/boards/mongodb/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_pinterest",
+    "url": "https://boards-api.greenhouse.io/v1/boards/pinterest/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_airbnb",
+    "url": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_xai",
+    "url": "https://boards-api.greenhouse.io/v1/boards/xai/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_towerresearchcapital",
+    "url": "https://boards-api.greenhouse.io/v1/boards/towerresearchcapital/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "greenhouse_workstream",
+    "url": "https://boards-api.greenhouse.io/v1/boards/workstream/jobs?content=true",
+    "status": "200"
+  },
+  {
+    "name": "ashby_notion",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/notion",
+    "status": "200"
+  },
+  {
+    "name": "ashby_decagon",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/decagon",
+    "status": "200"
+  },
+  {
+    "name": "ashby_telus-digital",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/telus-digital",
+    "status": "200"
+  },
+  {
+    "name": "ashby_cohere",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/cohere",
+    "status": "200"
+  },
+  {
+    "name": "lever_palantir",
+    "url": "https://api.lever.co/v0/postings/palantir?mode=json",
+    "status": "200"
+  },
+  {
+    "name": "lever_matchgroup",
+    "url": "https://api.lever.co/v0/postings/matchgroup?mode=json",
+    "status": "200"
+  }
+]

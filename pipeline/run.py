@@ -1,0 +1,170 @@
+from datetime import datetime, timezone, date
+import json
+import logging
+from pathlib import Path
+from pipeline import classify, healthcheck, outreach, gmail, digest
+from pipeline.config import load
+from pipeline.http import PoliteSession
+from pipeline.notion import Notion
+from pipeline.sources import discover
+from pipeline.filters import region
+from pipeline.dedup import match_existing, clean_url, identify, unique
+
+def empty_report():
+    return {'date': date.today().isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
+
+def proposed(job, result, config):
+    r = region(job.location, config)
+    tier = 'T1' if r == 'Canada' else 'T2'
+    result = result or {'category': job.category, 'resume_variant': 'General', 'flags': ['J-1 needed'] if r == 'US' else [], 'fit_note': '⚠️ unclassified'}
+    flags = list(result['flags'])
+    if any(host in job.url.lower() for host in ('myworkdayjobs', 'taleo', 'icims', 'successfactors', 'oracle')):
+        flags.append('Account required')
+    note = result['fit_note'] + (' · ⚠️ term not stated' if job.term_unclear else '')
+    age = max(0, (datetime.now(timezone.utc) - job.posted).days) if job.posted else '?'
+    values = {'Company Name': job.company, 'Position': job.title, 'Status': 'Wishlist',
+        'Tier': 'T1 (Canada)' if tier == 'T1' else 'T2 (US / reach)', 'Category': result['category'], 'Region': r,
+        'Location': job.location, 'Website': clean_url(job.url), 'Job ID': job.job_id, 'Source': job.source,
+        'Resume Variant': result['resume_variant'], 'Flags': list(dict.fromkeys(flags)),
+        'Notes': f'[{tier}] posted {age}d via {job.source} · {note}'}
+    if job.posted:
+        values['Date Posted'] = job.posted.date().isoformat()
+    return values
+
+def add_jobs(jobs, rows, notion, http, config, report):
+    new, backfilled = [], 0
+    for job in jobs:
+        if 'go.vansh.nyc/' in job.url or 'zapply.jobs/l/' in job.url:
+            try:
+                response = http.get(job.url)
+                response.raise_for_status()
+                job.url = clean_url(response.url)
+                job.job_id = identify(job.url)
+            except Exception as exc:
+                report['errors'].append(f'Redirect {job.company}: {type(exc).__name__}: {exc}')
+    for job in unique(jobs):
+        matches = match_existing(job, rows)
+        if matches:
+            if len(matches) == 1 and not matches[0].get('Job ID'):
+                try:
+                    notion.update(matches[0], {'Job ID': job.job_id})
+                    backfilled += 1
+                except Exception as exc:
+                    report['errors'].append(f'Backfill {job.company}: {type(exc).__name__}: {exc}')
+            continue
+        new.append(job)
+    candidates = []
+    # Fetch deadlines before ranking; each candidate URL is fetched at most once (HTTP cache).
+    for job in new:
+        values, skip = healthcheck.check_deadline(job, http)
+        if not skip:
+            candidates.append((job, values))
+    candidates.sort(key=lambda pair: (region(pair[0].location, config) != 'Canada', pair[1].get('Application Deadline', '9999'), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
+    candidates = candidates[:min(25, config['max_new'])]
+    added = 0
+    for start in range(0, len(candidates), 15):
+        batch = candidates[start:start+15]
+        results = classify.classify([j for j, _ in batch])
+        for (job, deadlines), result in zip(batch, results):
+            if result and not result['term_ok']:
+                continue
+            if result is None:
+                report['errors'].append(f'{job.company} / {job.title}: ⚠️ unclassified (LLM not configured, quota or response error)')
+            try:
+                values = proposed(job, result, config)
+                values.update(deadlines)
+                row = notion.create(values)
+                rows.append(row)
+                report['new_ids'].append(row['id'])
+                added += 1
+            except Exception as exc:
+                report['errors'].append(f'Create {job.company}: {type(exc).__name__}: {exc}')
+    report['counts']['backfill'] = report['counts'].get('backfill', 0) + backfilled
+    return added
+
+def backfill(rows, inventory, notion, errors):
+    count = 0
+    for row in rows:
+        if row.get('Job ID'):
+            continue
+        matches = [j for j in inventory if match_existing(j, [row]) and len(match_existing(j, rows)) == 1]
+        ids = {j.job_id for j in matches if j.job_id}
+        url_matches = {j.job_id for j in matches if row.get('Website') and clean_url(row['Website']) == clean_url(j.url)}
+        confident = url_matches if len(url_matches) == 1 else ids
+        if len(confident) != 1:
+            continue
+        try:
+            notion.update(row, {'Job ID': confident.pop()})
+            count += 1
+        except Exception as exc:
+            errors.append(f'Backfill {row.get("Company Name")}: {type(exc).__name__}: {exc}')
+    return count
+
+def execute(command='run', dry_run=False, preview=None, report_path='artifacts/run-report.json', config_path=None):
+    config = load(config_path)
+    report = empty_report()
+    path = Path(report_path)
+    if command == 'digest':
+        if path.exists():
+            try:
+                stored = json.loads(path.read_text())
+                if stored.get('date') == date.today().isoformat():
+                    report = stored
+                else:
+                    report['errors'].append('Pipeline report is stale; preceding run errors unavailable')
+            except Exception as exc:
+                report['errors'].append(f'Pipeline report unreadable: {type(exc).__name__}')
+        else:
+            report['errors'].append('Pipeline report missing; preceding run errors unavailable')
+    counts = report['counts']
+    def step(name, action, default=None):
+        try:
+            result = action()
+            counts[name] = result if isinstance(result, int) else 'ok'
+            return result
+        except Exception as exc:
+            report['errors'].append(f'{name}: {type(exc).__name__}: {exc}')
+            counts[name] = 'FAILED'
+            return default
+    http = PoliteSession()
+    if command == 'discover-preview':
+        jobs, _ = discover(config, http, report['errors'], counts)
+        counts['unique_after_filters'] = len(jobs)
+    else:
+        notion = step('notion_startup', lambda: Notion(config, dry_run or bool(preview), http))
+        rows = step('notion_query', notion.rows, []) if notion else []
+        mailbox = step('gmail_startup', gmail.Gmail)
+        if command == 'run':
+            jobs, inventory = step('discovery', lambda: discover(config, http, report['errors'], counts), ([], []))
+            if notion and counts.get('notion_query') != 'FAILED':
+                step('backfill', lambda: backfill(rows, inventory, notion, report['errors']))
+                step('discover_and_classify', lambda: add_jobs(jobs, rows, notion, http, config, report))
+                step('healthcheck', lambda: healthcheck.run(rows, notion, http, inventory, report['errors']))
+                step('applications', lambda: gmail.detect(rows, notion, mailbox, report))
+                step('outreach', lambda: outreach.run(rows, notion, mailbox, config, report))
+        if command == 'digest' or preview:
+            # Read Gmail signals without changing Notion in the digest-only workflow.
+            if command == 'digest' and mailbox:
+                report['actions'].extend(step('digest_action_scan', lambda: mailbox.search(gmail.ACTION_QUERY), []))
+                report['confirmations'].extend(step('digest_confirmation_scan', lambda: [m for m in mailbox.search(gmail.APPLICATION_QUERY) if len(gmail.match_application(m, rows)) != 1], []))
+            title, html = digest.render(rows, report)
+            print(title)
+            if preview:
+                Path(preview).write_text(html)
+                print('Digest preview:', preview, '(not sent)')
+            elif mailbox and notion and counts.get('notion_query') != 'FAILED':
+                step('digest_send', lambda: mailbox.send_digest(title, html, dry_run))
+            else:
+                report['errors'].append('Digest not sent: Gmail or Notion not configured/available')
+        if notion and (dry_run or preview):
+            notion.print_proposals()
+        if not dry_run and not preview and command == 'run':
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report, indent=2))
+    print('\nRUN SUMMARY')
+    for name, count in counts.items():
+        print(f'{name}: {count}')
+    print('errors:', len(report['errors']))
+    for error in report['errors']:
+        print('WARNING:', error)
+    return report

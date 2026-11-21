@@ -1,0 +1,5 @@
+{
+ "greenhouse":{"jobs":[{"id":8797859002,"title":"Software Engineering Intern, Summer 2027","location":{"name":"Toronto, Canada"},"absolute_url":"https://boards.greenhouse.io/lyft/jobs/8797859002","content":"<p>Summer 2027 internship</p>","first_published":"2026-11-20T10:00:00Z"}]},
+ "ashby":{"jobs":[{"id":"7133d205-5421-4336-a8e2-6037b5f55073","title":"Software Intern","location":"Toronto","publishedAt":"2026-11-20T13:51:10.795+00:00","isListed":true,"address":{"postalAddress":{"addressCountry":"Canada"}},"jobUrl":"https://jobs.ashbyhq.com/cohere/7133d205-5421-4336-a8e2-6037b5f55073","applyUrl":"https://jobs.ashbyhq.com/cohere/7133d205-5421-4336-a8e2-6037b5f55073/application","descriptionHtml":"<p>Summer 2027</p>"}]},
+ "lever":[{"id":"test-id","text":"Software Intern","categories":{"location":"New York, NY"},"createdAt":1795168800000,"hostedUrl":"https://jobs.lever.co/palantir/test-id","description":"<p>Summer 2027</p>","lists":[{"content":"<li>Python</li>"}]}]
+}

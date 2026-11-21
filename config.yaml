@@ -1,0 +1,56 @@
+jobright_mode: github_only
+data_source_id: 4a02e0fa-d9bd-8358-b850-0744000ec40d
+gemini_model: gemini-3.5-flash-lite
+fallback_models: [gemini-3.8-flash]
+openai_model: gpt-4.1-mini
+max_new: 25
+DRAFT_OUTREACH: false
+sources:
+  - name: simplify
+    parser: simplify
+    url: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json
+    fallback: https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/README.md
+  - name: canadian
+    parser: canadian
+    url: https://raw.githubusercontent.com/negarprh/Canadian-Tech-Internships-2027/main/README.md
+  - name: vanshb03
+    parser: vanshb03
+    url: https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/README.md
+  - name: speedyapply
+    parser: speedyapply
+    url: https://raw.githubusercontent.com/speedyapply/2027-SWE-College-Jobs/main/README.md
+  - name: zapply
+    parser: zapply
+    url: https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md
+  - name: zapply_canada
+    parser: zapply
+    url: https://raw.githubusercontent.com/zapplyjobs/Canada-Internships-2027/main/README.md
+  - name: zapply_ml
+    parser: zapply
+    url: https://raw.githubusercontent.com/zapplyjobs/awesome-ml-internships-2027/main/README.md
+  - name: jobright_swe
+    parser: jobright
+    url: https://raw.githubusercontent.com/jobright-ai/2026-Software-Engineer-Internship/master/README.md
+  - name: jobright_pm
+    parser: jobright
+    url: https://raw.githubusercontent.com/jobright-ai/2026-Product-Management-Internship/master/README.md
+  - name: jobright_data
+    parser: jobright
+    url: https://raw.githubusercontent.com/jobright-ai/2026-Data-Analysis-Internship/master/README.md
+watchlist:
+  greenhouse: [lyft, roblox, databricks, cloudflare, coinbase, affirm, doordashusa, addepar1, mongodb, pinterest, airbnb, xai, towerresearchcapital, workstream]
+  ashby: [notion, decagon, telus-digital, cohere]
+  lever: [palantir, matchgroup]
+filters:
+  internship: '\bintern(?:ship)?\b|co-op|\bcoop\b|stagiaire'
+  excluded_titles: 'hardware|mechanical|electrical|sales\b|legal|human resources|finance|accounting|civil engineer|chemical|manufacturing|supply chain'
+  categories:
+    AI/ML: '\bAI\b|machine learning|\bML\b|LLM|data scien|deep learning|artificial intelligence'
+    iOS/Mobile: 'iOS|Swift|mobile|android'
+    PM: 'product manag|technical program manag|\bAPM\b|product engineer|forward.deployed'
+    Data: 'data engineer|data infrastructure|analytics engineer|data analy'
+    SWE: 'software|developer|backend|front.end|full.stack|platform|infrastructure|\bSWE\b|devops|cybersecurity|information security'
+  canada: '\bcanada\b|toronto|vancouver|waterloo|montreal|montréal|ottawa|calgary|edmonton|winnipeg|quebec|\b(?-i:ON|BC|QC|AB|NS|NB|SK|MB|NL|PE)\b'
+  us: 'united states|\bUSA?\b|san francisco|new york|seattle|boston|austin|california|texas|virginia|massachusetts|illinois|washington|\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b'
+  foreign_only: '\bUK\b|united kingdom|london|germany|france|india|singapore|china|japan|australia|ireland|poland|netherlands|spain'
+  us_eligible_companies: [Google, Microsoft, Meta, Amazon, Apple, NVIDIA, Airbnb, Stripe, Lyft, Roblox, Databricks, Cloudflare, Coinbase, Affirm, DoorDash, doordashusa, addepar1, MongoDB, Pinterest, xai, towerresearchcapital, workstream, Notion, Decagon, telus-digital, Cohere, Palantir, MatchGroup, TikTok, ByteDance, Snowflake, Uber, Tesla, Salesforce, Adobe, IBM, Intel, Qualcomm, Oracle, Netflix, Figma, OpenAI, Anthropic, Jane Street, Citadel, D. E. Shaw, Bloomberg, Capital One, JPMorgan Chase, Goldman Sachs, Cisco, Dell, ServiceNow, Teradata, Jabil, Wurl, Ramp, Datadog]
