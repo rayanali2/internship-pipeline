@@ -8,6 +8,7 @@ from pipeline.filters import keep, region
 from pipeline.models import Job
 from pipeline.run import add_jobs, backfill, empty_report, proposed
 from pipeline.healthcheck import run as health_run
+from pipeline.dedup import match_existing
 
 NOW = datetime.now(timezone.utc)
 
@@ -31,6 +32,15 @@ def test_advanced_degree_titles(title):
 
 def test_bachelors_and_masters_not_only():
     assert keep(job(title="Software Bachelor's or Master's Intern"), load())
+
+def test_workday_requisition_matches_shortlink_despite_title_change():
+    candidate = job(company='Salesforce', title='Summer 2027 Intern - Product Management',
+                    url='https://zapply.jobs/l/d/workday-salesforce-external-career-site-JR367659?s=gh')
+    row = {'Company Name':'Salesforce', 'Position':'Futureforce Product Management Intern',
+           'Website':'https://salesforce.wd12.myworkdayjobs.com/Futureforce_Internships/job/California/PM_JR367659'}
+    assert match_existing(candidate, [row]) == [row]
+    assert not match_existing(candidate, [dict(row, Website=row['Website'].replace('JR367659','JR999999'))])
+    assert not match_existing(candidate, [dict(row, **{'Company Name':'Other'})])
 
 @pytest.mark.parametrize('location,expected', [
     ('Des Moines, IA, Waterloo, IA, Moline, IL', 'US'), ('Waterloo, Ontario', 'Canada'),

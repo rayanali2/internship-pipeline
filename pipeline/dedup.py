@@ -55,9 +55,19 @@ def unique(jobs):
             result.append(job)
     return result
 
+def workday_requisition(url):
+    parsed = urlsplit(url)
+    host = parsed.hostname or ''
+    if not (host.endswith('.myworkdayjobs.com') or (host == 'zapply.jobs' and parsed.path.startswith('/l/d/workday-'))):
+        return None
+    match = re.search(r'(?:_|-)(JR\d+|REQ\d+)(?:/|$)', parsed.path, re.I)
+    return match[1].upper() if match else None
+
 def match_existing(job, rows):
     exact = [r for r in rows if (r.get('Job ID') and r['Job ID'] == job.job_id) or (r.get('Website') and clean_url(r['Website']) == clean_url(job.url))]
     if exact:
         return exact
+    requisition = workday_requisition(job.url)
     return [r for r in rows if normalize(r.get('Company Name', '')) == normalize(job.company)
-            and same_title(r.get('Position', ''), job.title)]
+            and (same_title(r.get('Position', ''), job.title)
+                 or requisition is not None and requisition == workday_requisition(r.get('Website', '')))]
