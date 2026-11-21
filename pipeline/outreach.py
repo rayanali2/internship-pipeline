@@ -3,6 +3,7 @@ from email.utils import getaddresses
 import os
 from pipeline.config import load
 from pipeline.http import pace, USER_AGENT
+from pipeline.gmail import message_kind
 
 def draft(row):
     from google import genai
@@ -54,7 +55,7 @@ def run(rows, notion, gmail, config, report):
                     'Follow-up Date': (date.fromisoformat(latest['date']) + timedelta(days=7)).isoformat()})
                 count += 1
             if row.get('Outreach Status') in ('Sent', 'Followed up'):
-                replies = [m for m in inbox if email in addresses(m['from']) and m['date'] >= row.get('Outreach Sent', '')]
+                replies = [m for m in inbox if email in addresses(m['from']) and m['date'] >= row.get('Outreach Sent', '') and message_kind(m, rows) == 'action']
                 if replies:
                     notion.update(row, {'Outreach Status': 'Replied'})
                     report['actions'][0:0] = replies

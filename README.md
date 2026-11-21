@@ -1,6 +1,6 @@
 # Internship pipeline
 
-Python 3.12 job for Summer 2027 discovery → schema-safe Notion tracking → a personal Gmail digest. No auto-applying, browser automation, LinkedIn scraping, or outreach sending. **Notion rows are never deleted, `Apply Lane` is read-only, and properties/options are never created.**
+Python 3.12 job for Summer 2027 discovery → schema-safe Notion tracking → a personal Gmail digest. No auto-applying, browser automation, LinkedIn scraping, or outreach sending. **Notion rows are never deleted, `Apply Lane` is read-only except for clearing it during healthcheck closure, and properties/options are never created.**
 
 ## Setup
 
@@ -67,7 +67,9 @@ Public requests use an identifying User-Agent, run-local GET caching, manual red
 
 Classification: one `classify(batch)` function; maximum 15 per call, body truncated to 4k characters, strict Pydantic/JSON response schema for Gemini, validated JSON mode for OpenAI. `LLM_PROVIDER=gemini` is default; optional `LLM_PROVIDER=openai` uses `OPENAI_API_KEY` and the configured mini model (add that secret yourself if selecting OpenAI). Failed/quota-limited batches degrade to unclassified. 429/503/404 have bounded exponential backoff with configured fallback models. `gemini-2.5-flash` appeared in public docs but was **404/retired for the provided key**; the current configured `gemini-3.5-flash-lite` returned 200 in the setup probe; `gemini-3.8-flash` returned 503 and is a fallback. Model availability varies; update IDs in config as needed.
 
-Outreach defaults to **To find + LinkedIn, no draft** for newly confirmed applications. The separate Claude task owns lanes/drafts. Set `DRAFT_OUTREACH: true` only to enable the optional Gemini fallback draft. Sent/reply matching reads Gmail; it never sends those drafts. Application matching compares role titles across all of a company's rows, regardless of Status. Only a confident Wishlist/Preparing match may become Applied. Already-Applied/later matches, ambiguity, and Notes saying not applied, dropped or withdrawn go to Needs confirmation instead. OA/interview/rejection signals are advisory, not automatic status changes.
+Outreach defaults to **To find + LinkedIn, no draft** for newly confirmed applications. The separate Claude task owns lanes/drafts. Set `DRAFT_OUTREACH: true` only to enable the optional Gemini fallback draft. Sent/reply matching reads Gmail; it never sends those drafts. Application matching compares role titles across all of a company's rows, regardless of Status. Only a confident Wishlist/Preparing match may become Applied. Already-Applied/later confirmations are silently skipped; ambiguity and Notes saying not applied, dropped or withdrawn go to Needs confirmation. Security/verification codes are ignored, and confirmations never become actions. A rejection email containing “unfortunately” or “not moving forward” changes exactly one confidently matched Applied row to Rejected and logs the change in the report. Other status changes remain prohibited. Action needed contains only online assessments, interview scheduling, and recruiter replies.
+
+Closed/Closed? rows are excluded from Apply batch, Needs human and Deadlines. Healthcheck closure clears Apply Lane in the same update; other lane writes remain prohibited. Needs human shows Manual rows, or unlaned rows with flags other than J-1 needed/Account required, never Auto/Review rows. J-1 is informational only: its flag remains, but visa/sponsorship caveats are omitted from fit notes.
 
 ## GitHub Actions
 

@@ -96,6 +96,8 @@ def run(rows, notion, http, inventory, errors):
                 update = {'Last Checked': date.today().isoformat()} if live(row, http) else {'Deadline Type': 'Closed', 'Flags': list(dict.fromkeys(flags + ['Closed?']))}
             else:
                 continue
+            if update.get('Deadline Type') == 'Closed' or 'Closed?' in update.get('Flags', []):
+                update['Apply Lane'] = None
             notion.update(row, update)
             count += 1
         except Exception as exc:

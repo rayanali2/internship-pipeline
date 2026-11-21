@@ -5,7 +5,7 @@ from email.utils import parseaddr
 import re
 from urllib.parse import urlsplit
 from pipeline.dedup import normalize
-from pipeline.gmail import match_application, application_update_allowed, is_own_digest
+from pipeline.gmail import match_application, application_update_allowed, is_own_digest, message_kind, already_tracked
 
 def subject(today, new, to_apply, followups):
     return f'Internship digest · {today:%b %d} · {new} new · {to_apply} to apply · {followups} follow-ups'
@@ -51,6 +51,8 @@ def confirmation_items(messages, rows):
         reason = 'no matching row' if not matches else 'ambiguous role match'
         if len(matches) == 1:
             reason = 'already tracked' if matches[0].get('Status') not in ('Wishlist', 'Preparing') else 'manual override' if not application_update_allowed(matches[0]) else 'needs review'
+        if reason == 'already tracked' or already_tracked(message, rows, matches):
+            continue
         group = groups.setdefault(company_key, {'company':company, 'messages':[], 'reasons':set()})
         group['messages'].append(message)
         group['reasons'].add(reason)
@@ -68,9 +70,10 @@ def render(rows, report, today=None):
     def section(title, items):
         if items:
             sections.append('<section><h2>' + e(title) + '</h2><ul>' + ''.join('<li>' + item + '</li>' for item in items) + '</ul></section>')
-    actions = [link(m.get('url', ''), m.get('subject', 'Email')) for m in report.get('actions', []) if not is_own_digest(m)]
+    actions = [link(m.get('url', ''), m.get('subject', 'Email')) for m in report.get('actions', []) if message_kind(m, rows) == 'action']
     section('🔔 Action needed', actions)
-    wishlist = [r for r in rows if r.get('Status') == 'Wishlist']
+    open_rows = [r for r in rows if r.get('Deadline Type') != 'Closed' and 'Closed?' not in r.get('Flags', [])]
+    wishlist = [r for r in open_rows if r.get('Status') == 'Wishlist']
     lanes = {lane: [r for r in wishlist if r.get('Apply Lane') == lane] for lane in ('Auto', 'Review')}
     section('🚀 Apply batch', [f'<strong>{lane} ({len(group)})</strong><ul>' + ''.join('<li>' + line(r) + '</li>' for r in group) + '</ul>' for lane, group in lanes.items() if group])
     ready = [r for r in rows if r.get('Outreach Status') == 'Approved']
@@ -80,10 +83,10 @@ def render(rows, report, today=None):
     ids = set(report.get('new_ids', []))
     new = [r for r in rows if r['id'] in ids or r.get('created_time', '')[:10] == iso]
     section('🆕 New today', [f'<strong>{tier}</strong><ul>' + ''.join('<li>' + line(r) + ' · ' + e(r.get('Location')) + ' · ' + e(', '.join(r.get('Flags', []))) + '</li>' for r in new if r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']')) + '</ul>' for tier in ('T1', 'T2') if any(r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']') for r in new)])
-    human = sorted([r for r in wishlist if r.get('Apply Lane') == 'Manual' or r.get('Flags') or '⚠️' in r.get('Notes', '')], key=lambda r: r.get('created_time', ''))
+    human = sorted([r for r in wishlist if r.get('Apply Lane') == 'Manual' or (not r.get('Apply Lane') and set(r.get('Flags', [])) - {'J-1 needed', 'Account required'})], key=lambda r: r.get('created_time', ''))
     human_items = confirmation_items(report.get('confirmations', []), rows) + [line(r) + ' · ' + e(', '.join(r.get('Flags', []))) for r in human]
     section('🧑 Needs human', human_items[:10] + ([f'+{len(human_items)-10} more'] if len(human_items) > 10 else []))
-    section('📅 Deadlines in the next 7 days', [line(r) + ' · ' + e(r['Application Deadline']) for r in rows if r.get('Deadline Type') != 'Closed' and iso <= r.get('Application Deadline', '')[:10] <= (today + timedelta(days=7)).isoformat()])
+    section('📅 Deadlines in the next 7 days', [line(r) + ' · ' + e(r['Application Deadline']) for r in open_rows if iso <= r.get('Application Deadline', '')[:10] <= (today + timedelta(days=7)).isoformat()])
     counts = Counter(r.get('Status', 'Unknown') for r in rows)
     errors, skipped = errors_and_skips(report)
     section('Pipeline counts', [e(k) + ': ' + str(v) for k, v in sorted(counts.items())] + ['Applied this week: ' + str(sum(bool(r.get('Date Applied')) and (today - timedelta(days=7)).isoformat() <= r['Date Applied'][:10] <= iso for r in rows)), f'Skipped by filters: {skipped}'])

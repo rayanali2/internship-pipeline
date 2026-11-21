@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import time
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, TypeAdapter
@@ -36,7 +37,23 @@ intern Python/TS; Ray multi-agent LLM assistant RAG pgvector tool calling Ollama
 Next.js; UniMate Next.js FastAPI; Margin Next.js/TS real users; LOOK SwiftUI iOS; hackathon Best Use of Snowflake.
 Never claim or infer a season/year term in fit_note unless the input posting text explicitly states that term.
 If the term is unstated, do not assume summer availability; state that the term needs confirmation.
+J-1 needed is informational only: keep its flag for US roles, but never add J-1, visa or US sponsorship caveats to fit_note.
 '''
+
+def strip_sponsorship_caveats(note):
+    visa = r'\bJ[\s\-‑–]?1\b|\bvisas?\b|\bsponsorship\b'
+    if not re.search(visa, note, re.I):
+        return note
+    note = re.sub(r'\([^()]*(?:' + visa + r')[^()]*\)', '', note, flags=re.I)
+    parts = re.split(r'\s*[;·]\s*|,\s*|\s+[—–/-]\s+|\s+\b(?:but|however|though)\b\s*|(?<![A-Za-z]\.[A-Za-z]\.)(?<=[.!])\s+', note)
+    kept = []
+    for part in parts:
+        if re.search(visa, part, re.I):
+            prefix = re.split(r'\s+(?:requires?|requiring|needs?|needing|with|subject to)\s+', part, maxsplit=1, flags=re.I)[0]
+            part = prefix if prefix != part and not re.search(visa, prefix, re.I) else ''
+        if part.strip(' .;'):
+            kept.append(part.strip(' .;'))
+    return '; '.join(kept)
 
 def classify(batch):
     if len(batch) > 15:

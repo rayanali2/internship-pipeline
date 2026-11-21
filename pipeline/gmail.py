@@ -11,7 +11,7 @@ from pipeline.http import pace
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send']
 DIGEST_EXCLUSION = '-subject:"Internship digest"'
 APPLICATION_QUERY = 'newer_than:2d (subject:(application OR applying OR received) OR "thank you for applying" OR "we received your application") -category:promotions -category:social -unsubscribe ' + DIGEST_EXCLUSION
-ACTION_QUERY = 'newer_than:2d (HackerRank OR CodeSignal OR "next steps" OR interview OR unfortunately) -category:promotions -unsubscribe ' + DIGEST_EXCLUSION
+ACTION_QUERY = 'newer_than:2d (HackerRank OR CodeSignal OR Codility OR "next steps" OR interview OR unfortunately OR "not moving forward" OR subject:re OR recruiter OR "talent acquisition") -in:sent -category:promotions -unsubscribe ' + DIGEST_EXCLUSION
 
 def is_own_digest(message):
     if not message.get('subject', '').lstrip().casefold().startswith('internship digest'):
@@ -55,8 +55,8 @@ class Gmail:
                     for child in part.get('parts', []):
                         walk(child)
                 walk(raw['payload'])
-                messages.append({'id': item['id'], 'thread_id': raw.get('threadId', ''), 'subject': headers.get('subject', ''), 'from': headers.get('from', ''),
-                    'to': headers.get('to', ''), 'body': '\n'.join(body) or raw.get('snippet', ''),
+                messages.append({'id': item['id'], 'thread_id': raw.get('threadId', ''), 'labels':raw.get('labelIds', []), 'subject': headers.get('subject', ''), 'from': headers.get('from', ''),
+                    'to': headers.get('to', ''), 'in_reply_to': headers.get('in-reply-to', ''), 'body': '\n'.join(body) or raw.get('snippet', ''),
                     'date': datetime.fromtimestamp(int(raw['internalDate']) / 1000, timezone.utc).date().isoformat(),
                     'url': 'https://mail.google.com/mail/u/0/#all/' + item['id']})
             token = data.get('nextPageToken')
@@ -78,11 +78,15 @@ class Gmail:
             return
         self.execute(self.service.users().messages().send(userId='me', body={'raw': base64.urlsafe_b64encode(message.as_bytes()).decode()}))
 
-def match_application(message, rows):
-    content = normalize(message['subject'] + ' ' + message['body'])
-    sender = normalize(message['from'])
-    candidates = [r for r in rows if len(normalize(r.get('Company Name', ''))) >= 3
+def company_rows(message, rows):
+    content = normalize(message.get('subject', '') + ' ' + message.get('body', ''))
+    sender = normalize(message.get('from', ''))
+    return [r for r in rows if len(normalize(r.get('Company Name', ''))) >= 3
                   and (normalize(r['Company Name']) in content or normalize(r['Company Name']) in sender)]
+
+def match_application(message, rows):
+    content = normalize(message.get('subject', '') + ' ' + message.get('body', ''))
+    candidates = company_rows(message, rows)
     exact = [r for r in candidates if normalize(r.get('Position', '')) and normalize(r['Position']) in content]
     if exact:
         longest = max(len(normalize(r['Position'])) for r in exact)
@@ -91,7 +95,7 @@ def match_application(message, rows):
         words = re.findall(r'[a-z]+', value.lower())
         return { {'engineering':'engineer', 'applications':'application', 'systems':'system'}.get(w, w)
                  for w in words if w not in {'intern', 'internship', 'summer', 'winter', 'spring', 'fall', 'the', 'and', 'of', 'co', 'op', 'student'} }
-    message_tokens = tokens(message['subject'] + ' ' + message['body'])
+    message_tokens = tokens(message.get('subject', '') + ' ' + message.get('body', ''))
     ranked = []
     for row in candidates:
         title_tokens = tokens(row.get('Position', ''))
@@ -108,26 +112,78 @@ def application_update_allowed(row):
         r'\bnot\s+applied\b|\b(?:application\s+(?:(?:was|has been|is)\s+)?)?(?:dropped|withdrawn)\b',
         row.get('Notes', ''), re.I)
 
+def message_kind(message, rows):
+    content = message.get('subject', '') + ' ' + message.get('body', '')
+    senders = {address.casefold() for _, address in getaddresses([message.get('from', '')]) if address}
+    own = {address.casefold() for _, address in getaddresses([os.getenv('DIGEST_TO', '')]) if address}
+    if 'SENT' in message.get('labels', []) or senders & own:
+        return 'ignore'
+    if is_own_digest(message) or re.search(r'\b(?:security|verification|authentication|one[- ]time)[\s-]+(?:code|passcode)\b', content, re.I):
+        return 'ignore'
+    confirmation = re.search(r'thank you for (?:applying|your application)|we (?:have )?received your application|application (?:was |has been )?(?:received|submitted)|thank you for your interest|application confirmation', content, re.I)
+    if re.search(r'\bunfortunately\b|\bnot moving forward\b', content, re.I):
+        return 'rejection'
+    if confirmation:
+        return 'confirmation'
+    assessment = re.search(r'\bOA\b|online assessment', content, re.I) or (re.search(r'HackerRank|CodeSignal|Codility', content, re.I) and re.search(r'assessment|\btest\b|challenge|invitation|invite|complete|exam', content, re.I))
+    if assessment or re.search(r'(?:schedule|scheduling|book|availability|invitation|invite).{0,60}interview|interview.{0,60}(?:schedule|scheduling|book|availability|invitation|invite)', content, re.I | re.S):
+        return 'action'
+    known_contact = any(r.get('Email', '').casefold() in senders and r.get('Outreach Status') in ('Sent', 'Followed up', 'Replied') for r in rows)
+    reply = message.get('in_reply_to') or re.match(r'^\s*re:', message.get('subject', ''), re.I)
+    if known_contact or (reply and re.search(r'recruiter|recruitment|talent acquisition', content + ' ' + message.get('from', ''), re.I)):
+        return 'action'
+    return 'ignore'
+
+def already_tracked(message, rows, matches=None):
+    matches = match_application(message, rows) if matches is None else matches
+    applied_plus = {'Applied', 'OA', 'Interview', 'Offer', 'Rejected', 'Accepted'}
+    company = company_rows(message, rows)
+    if matches and all(r.get('Status') in applied_plus for r in matches):
+        return True
+    if any(r.get('Status') in applied_plus for r in company) and not any(r.get('Status') in ('Wishlist', 'Preparing') for r in company):
+        return True
+    return False
+
+def confirmation_needed(message, rows):
+    matches = match_application(message, rows)
+    return not already_tracked(message, rows, matches) and (len(matches) != 1 or not application_update_allowed(matches[0]))
+
+def scan_messages(mailbox):
+    messages, seen = [], set()
+    for message in mailbox.search(APPLICATION_QUERY) + mailbox.search(ACTION_QUERY):
+        key = message.get('id') or (message.get('subject'), message.get('from'), message.get('body'))
+        if key not in seen:
+            seen.add(key)
+            messages.append(message)
+    return messages
+
 def detect(rows, notion, gmail, report):
     count = 0
     if gmail is None:
         report['errors'].append('Gmail application detection: not configured')
         return count
-    actions = gmail.search(ACTION_QUERY)
-    report['actions'].extend(actions)
-    action_ids = {m['id'] for m in actions}
-    for message in gmail.search(APPLICATION_QUERY):
-        if message['id'] in action_ids:
+    for message in scan_messages(gmail):
+        kind = message_kind(message, rows)
+        if kind == 'action':
+            report['actions'].append(message)
             continue
-        if not re.search(r'thank you for (?:applying|your application)|we (?:have )?received your application|application (?:was |has been )?(?:received|submitted)|thank you for your interest', message['subject'] + ' ' + message['body'], re.I):
+        if kind not in ('confirmation', 'rejection'):
             continue
         matches = match_application(message, rows)
+        if kind == 'rejection':
+            matches = match_application(message, [r for r in rows if r.get('Status') == 'Applied'])
+            if len(matches) == 1:
+                row = matches[0]
+                notion.update(row, {'Status':'Rejected'}, rejection_message=message)
+                report.setdefault('status_changes', []).append({'row_id':row['id'], 'company':row.get('Company Name'), 'position':row.get('Position'), 'from':'Applied', 'to':'Rejected', 'email_id':message.get('id'), 'date':message.get('date')})
+                report['counts']['rejections'] = report['counts'].get('rejections', 0) + 1
+            continue
         if len(matches) == 1 and application_update_allowed(matches[0]):
             row = matches[0]
             notion.update(row, {'Status': 'Applied', 'Date Applied': message['date'],
                 'Notes': row.get('Notes', '') + ' · confirmed by email ' + message['date']})
             report.setdefault('applied_ids', []).append(row['id'])
             count += 1
-        else:
+        elif confirmation_needed(message, rows):
             report['confirmations'].append(message)
     return count

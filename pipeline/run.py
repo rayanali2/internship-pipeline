@@ -23,7 +23,7 @@ def proposed(job, result, config):
     flags = list(result['flags'])
     if any(host in job.url.lower() for host in ('myworkdayjobs', 'taleo', 'icims', 'successfactors', 'oracle')):
         flags.append('Account required')
-    fit_note = result['fit_note']
+    fit_note = classify.strip_sponsorship_caveats(result['fit_note'])
     if job.term_unclear:
         fit_note = re.sub(r'\b(?:summer|winter|spring|fall|autumn|may|june|july|august|september)(?:\s+20\d{2})?\b|\b20\d{2}\b', '', fit_note, flags=re.I)
         fit_note = re.sub(r'\s+', ' ', fit_note).strip()
@@ -181,8 +181,9 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
         if command == 'digest' or preview:
             # Read Gmail signals without changing Notion in the digest-only workflow.
             if command == 'digest' and mailbox:
-                report['actions'].extend(step('digest_action_scan', lambda: mailbox.search(gmail.ACTION_QUERY), []))
-                report['confirmations'].extend(step('digest_confirmation_scan', lambda: [m for m in mailbox.search(gmail.APPLICATION_QUERY) if len(matches := gmail.match_application(m, rows)) != 1 or not gmail.application_update_allowed(matches[0])], []))
+                messages = step('digest_email_scan', lambda: gmail.scan_messages(mailbox), [])
+                report['actions'].extend(m for m in messages if gmail.message_kind(m, rows) == 'action')
+                report['confirmations'].extend(m for m in messages if gmail.message_kind(m, rows) == 'confirmation' and gmail.confirmation_needed(m, rows))
             title, html = digest.render(rows, report)
             print(title)
             if preview:
