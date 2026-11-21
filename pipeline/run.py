@@ -77,13 +77,16 @@ def add_jobs(jobs, rows, notion, http, config, report):
         except Exception as exc:
             report['errors'].append(f'Posting {job.company}: {type(exc).__name__}: {exc}')
         if not research_eligible(job.title, fetched_body):
-            report['errors'].append(f'Filtered research role {job.company} / {job.title}: unavailable body or graduate enrollment')
+            report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
             continue
         if not keep(job, config):
+            report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
             continue
         values, skip = healthcheck.check_deadline(job, http, report['errors'])
         if not skip:
             candidates.append((job, values))
+        else:
+            report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
     candidates.sort(key=lambda pair: (region(pair[0].location, config) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
     candidates = candidates[:min(25, config['max_new'])]
     added = 0
@@ -94,6 +97,7 @@ def add_jobs(jobs, rows, notion, http, config, report):
             if match_existing(job, rows):
                 continue
             if result and (not result['term_ok'] or result['advanced_degree_only']):
+                report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
                 continue
             if result is None:
                 report['errors'].append(f'{job.company} / {job.title}: ⚠️ unclassified (LLM not configured, quota or response error)')
@@ -145,7 +149,10 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
                 report['errors'].append(f'Pipeline report unreadable: {type(exc).__name__}')
         else:
             report['errors'].append('Pipeline report missing; preceding run errors unavailable')
+    errors, skipped = digest.errors_and_skips(report)
+    report['errors'] = errors
     counts = report['counts']
+    counts['skipped_by_filters'] = skipped
     def step(name, action, default=None):
         try:
             result = action()

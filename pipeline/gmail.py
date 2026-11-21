@@ -43,7 +43,7 @@ class Gmail:
                     for child in part.get('parts', []):
                         walk(child)
                 walk(raw['payload'])
-                messages.append({'id': item['id'], 'subject': headers.get('subject', ''), 'from': headers.get('from', ''),
+                messages.append({'id': item['id'], 'thread_id': raw.get('threadId', ''), 'subject': headers.get('subject', ''), 'from': headers.get('from', ''),
                     'to': headers.get('to', ''), 'body': '\n'.join(body) or raw.get('snippet', ''),
                     'date': datetime.fromtimestamp(int(raw['internalDate']) / 1000, timezone.utc).date().isoformat(),
                     'url': 'https://mail.google.com/mail/u/0/#all/' + item['id']})
