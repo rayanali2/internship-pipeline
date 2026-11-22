@@ -7,9 +7,49 @@ from pipeline.models import Job
 from pipeline.dedup import identify, clean_url, aggregator
 from pipeline.http import is_jobright
 
+def closing(value, start, left, right):
+    depth, i = 1, start + 1
+    while i < len(value):
+        if value[i] == '\\':
+            i += 2
+            continue
+        if value[i] == left:
+            depth += 1
+        elif value[i] == right:
+            depth -= 1
+            if not depth:
+                return i
+        i += 1
+    return None
+
+def markdown_links(value):
+    i = 0
+    while i < len(value):
+        if value[i] == '\\':
+            i += 2
+            continue
+        if value[i] == '[':
+            label_end = closing(value, i, '[', ']')
+            if label_end is not None and value[label_end + 1:label_end + 2] == '(':
+                end = closing(value, label_end + 1, '(', ')')
+                if end is not None:
+                    destination = value[label_end + 2:end].strip()
+                    match = re.match(r'<([^<>]*)>|([^\s]+)', destination)
+                    if match:
+                        yield i, end + 1, value[i + 1:label_end], match[1] if match[1] is not None else match[2]
+                        i = end + 1
+                        continue
+        i += 1
+
+def markdown_text(value):
+    result, start = [], 0
+    for left, right, label, _ in markdown_links(value):
+        result.extend((value[start:left], markdown_text(label)))
+        start = right
+    return ''.join(result) + value[start:]
+
 def text(value):
-    value = str(value).replace(r'\|', '|')
-    value = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', str(value))
+    value = markdown_text(str(value).replace(r'\|', '|'))
     return BeautifulSoup(value, 'html.parser').get_text(' ', strip=True).strip('* ')
 
 def date(value, now=None):
@@ -32,8 +72,14 @@ def date(value, now=None):
         return None
 
 def links(cell):
-    urls = re.findall(r'https?://[^\s<>"\)]+', unescape(cell))
-    return [u for u in urls if not re.search(r'\.(png|svg|jpg)(\?|$)', u) and 'img.shields.io' not in u]
+    cell = unescape(cell)
+    urls, start = [], 0
+    for left, right, _, url in markdown_links(cell):
+        urls.extend(re.findall(r'https?://[^\s<>"\)]+', cell[start:left]))
+        urls.append(url)
+        start = right
+    urls.extend(re.findall(r'https?://[^\s<>"\)]+', cell[start:]))
+    return list(dict.fromkeys(u for u in urls if re.match(r'https?://', u) and not re.search(r'\.(png|svg|jpg)(\?|$)', u) and 'img.shields.io' not in u))
 
 def tables(content, source, now=None):
     rows = []

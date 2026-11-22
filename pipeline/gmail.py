@@ -5,6 +5,7 @@ from email.utils import getaddresses
 import os
 import re
 import time
+import unicodedata
 from pipeline.dedup import normalize
 from pipeline.http import pace
 
@@ -79,10 +80,12 @@ class Gmail:
         self.execute(self.service.users().messages().send(userId='me', body={'raw': base64.urlsafe_b64encode(message.as_bytes()).decode()}))
 
 def company_rows(message, rows):
-    content = normalize(message.get('subject', '') + ' ' + message.get('body', ''))
-    sender = normalize(message.get('from', ''))
-    return [r for r in rows if len(normalize(r.get('Company Name', ''))) >= 3
-                  and (normalize(r['Company Name']) in content or normalize(r['Company Name']) in sender)]
+    content = ' '.join(message.get(field, '') for field in ('subject', 'body', 'from'))
+    content = unicodedata.normalize('NFKD', content).encode('ascii', 'ignore').decode().casefold()
+    def matches(row):
+        name = normalize(row.get('Company Name', ''))
+        return len(name) >= 3 and re.search(r'(?<![a-z0-9])' + r'[\W_]*'.join(name) + r'(?![a-z0-9])', content)
+    return [r for r in rows if matches(r)]
 
 def match_application(message, rows):
     content = normalize(message.get('subject', '') + ' ' + message.get('body', ''))
@@ -107,10 +110,13 @@ def match_application(message, rows):
         return [ranked[0][1]]
     return candidates if len(candidates) > 1 else []
 
-def application_update_allowed(row):
-    return row.get('Status') in ('Wishlist', 'Preparing') and not re.search(
+def manual_override(row):
+    return bool(re.search(
         r'\bnot\s+applied\b|\b(?:application\s+(?:(?:was|has been|is)\s+)?)?(?:dropped|withdrawn)\b',
-        row.get('Notes', ''), re.I)
+        row.get('Notes', ''), re.I))
+
+def application_update_allowed(row):
+    return row.get('Status') in ('Wishlist', 'Preparing') and not manual_override(row)
 
 def message_kind(message, rows):
     content = message.get('subject', '') + ' ' + message.get('body', '')
@@ -138,6 +144,10 @@ def already_tracked(message, rows, matches=None):
     matches = match_application(message, rows) if matches is None else matches
     applied_plus = {'Applied', 'OA', 'Interview', 'Offer', 'Rejected', 'Accepted'}
     company = company_rows(message, rows)
+    if len(matches) == 1 and manual_override(matches[0]):
+        return True
+    if any(r.get('Status') in applied_plus and match_application(message, [r]) for r in company):
+        return True
     if matches and all(r.get('Status') in applied_plus for r in matches):
         return True
     if any(r.get('Status') in applied_plus for r in company) and not any(r.get('Status') in ('Wishlist', 'Preparing') for r in company):
@@ -177,6 +187,11 @@ def detect(rows, notion, gmail, report):
                 notion.update(row, {'Status':'Rejected'}, rejection_message=message)
                 report.setdefault('status_changes', []).append({'row_id':row['id'], 'company':row.get('Company Name'), 'position':row.get('Position'), 'from':'Applied', 'to':'Rejected', 'email_id':message.get('id'), 'date':message.get('date')})
                 report['counts']['rejections'] = report['counts'].get('rejections', 0) + 1
+            continue
+        if already_tracked(message, rows, matches):
+            report.setdefault('confirmation_checks', []).append({'email_id':message.get('id'),
+                'companies':sorted({r.get('Company Name', '') for r in company_rows(message, rows)}),
+                'decision':'already tracked'})
             continue
         if len(matches) == 1 and application_update_allowed(matches[0]):
             row = matches[0]

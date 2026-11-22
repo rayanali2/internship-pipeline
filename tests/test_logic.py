@@ -71,7 +71,7 @@ def test_digest_subject_and_empty():
 
 def test_digest_order_and_escaping():
     row = {'id':'1', 'Company Name':'<script>x</script>', 'Position':'SWE', 'Status':'Wishlist', 'Apply Lane':'Auto', 'Website':'javascript:evil', 'Flags':[]}
-    manual = dict(row, id='2', **{'Apply Lane':'Manual'})
+    manual = dict(row, id='2', **{'Apply Lane':'Manual', 'Flags':['Custom resume']})
     _, html = render([row, manual], {'errors':['<oops>'], 'actions':[{'subject':'OA', 'url':'https://example.com'}]})
     assert '<script>' not in html and 'javascript:' not in html
     assert html.index('Action needed') < html.index('Apply batch') < html.index('Needs human') < html.index('Run errors')

@@ -17,14 +17,14 @@ def test_best_role_across_all_statuses_does_not_reassign():
     assert not application_update_allowed(rows[1])
 
 @pytest.mark.parametrize('notes', ['Not applied — chose another role', 'Application was dropped on Nov 19', 'application withdrawn', 'Application has been withdrawn'])
-def test_manual_override_routes_to_confirmation(notes):
+def test_manual_override_silently_skips_confirmation(notes):
     rows = [row('Machine Learning Engineering Intern',notes=notes)]
     email = message('Machine Learning Engineering Intern')
     mailbox = SimpleNamespace(search=lambda query: [] if 'HackerRank' in query else [email])
     notion = SimpleNamespace(update=lambda *a: pytest.fail('Manual override was overwritten'))
     report = empty_report()
     assert detect(rows,notion,mailbox,report) == 0
-    assert report['confirmations'] == [email]
+    assert report['confirmations'] == []
 
 def test_generic_engineering_keyword_not_confident():
     assert match_application(message('Software Engineering Intern'),[row('Machine Learning Engineering Intern')]) == []

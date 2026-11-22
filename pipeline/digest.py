@@ -88,9 +88,16 @@ def render(rows, report, today=None):
     ids = set(report.get('new_ids', []))
     new = [r for r in rows if r['id'] in ids or r.get('created_time', '')[:10] == iso]
     section('🆕 New today', [f'<strong>{tier}</strong><ul>' + ''.join('<li>' + line(r) + ' · ' + e(r.get('Location')) + ' · ' + e(', '.join(r.get('Flags', []))) + '</li>' for r in new if r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']')) + '</ul>' for tier in ('T1', 'T2') if any(r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']') for r in new)])
-    human = sorted([r for r in wishlist if r.get('Apply Lane') == 'Manual' or (not r.get('Apply Lane') and set(r.get('Flags', [])) - {'J-1 needed', 'Account required'})], key=lambda r: r.get('created_time', ''))
+    decision_flags = {'Custom resume', 'Grad window', '12-month', 'French', 'Essay questions'}
+    def needs_decision(row):
+        return bool(set(row.get('Flags', [])) & decision_flags) or 'term not stated' in row.get('Notes', '').casefold()
+    human = sorted([r for r in wishlist if r.get('Apply Lane') not in ('Auto', 'Review') and needs_decision(r)], key=lambda r: r.get('created_time', ''))
     human_items = confirmation_items(report.get('confirmations', []), rows) + [line(r) + ' · ' + e(', '.join(r.get('Flags', []))) for r in human]
     section('🧑 Needs human', human_items[:10] + ([f'+{len(human_items)-10} more'] if len(human_items) > 10 else []))
+    manual = [r for r in wishlist if r.get('Apply Lane') == 'Manual' and not needs_decision(r)
+              and ('Account required' in r.get('Flags', []) or 'workday' in urlsplit(r.get('Website', '')).netloc.casefold())
+              and not set(r.get('Flags', [])) - {'J-1 needed', 'Account required'}]
+    sections.append('<section><h2>' + e(f'🛠 Manual apply ({len(manual)})') + '</h2></section>')
     section('📅 Deadlines in the next 7 days', [line(r) + ' · ' + e(r['Application Deadline']) for r in open_rows if iso <= r.get('Application Deadline', '')[:10] <= (today + timedelta(days=7)).isoformat()])
     counts = Counter(r.get('Status', 'Unknown') for r in rows)
     errors, skipped = errors_and_skips(report)

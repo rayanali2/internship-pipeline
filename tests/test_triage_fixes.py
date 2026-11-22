@@ -72,7 +72,7 @@ def test_unresolved_eligible_confirmation_still_needs_review(notes, notion):
     rows = [target] if notes else [target, row('Applied', id='other', Position='Data Intern')]
     message = email(body='Acme Backend Intern' if notes else 'Acme thanks you')
     _, report = run_detect(rows, notion, message)
-    assert report['confirmations'] == [message] and not notion.proposals
+    assert report['confirmations'] == ([] if notes else [message]) and not notion.proposals
 
 
 @pytest.mark.parametrize('code', ['security code', 'verification code', 'security-code', 'verification-code'])
@@ -200,7 +200,7 @@ def test_closed_rows_excluded_from_apply_human_and_deadlines(closed, lane):
 
 def test_open_rows_remain_in_actionable_sections():
     rows = [row(**{'Apply Lane':'Auto', 'Application Deadline':'2026-11-22'}),
-            row(id='manual', **{'Apply Lane':'Manual'})]
+            row(id='manual', **{'Apply Lane':'Manual', 'Flags':['Custom resume']})]
     title, html = render(rows, {}, date(2026, 11, 21))
     assert '1 to apply' in title
     for section in ('Apply batch', 'Needs human', 'Deadlines'):
@@ -283,7 +283,7 @@ def test_missing_rejected_option_does_not_claim_a_successful_change(notion):
 @pytest.mark.parametrize('lane,flags,expected', [
     ('', [], False), ('', ['J-1 needed'], False), ('', ['Account required'], False),
     ('', ['J-1 needed', 'Account required'], False), ('', ['J-1 needed', 'Grad window'], True),
-    ('', ['Custom resume'], True), ('Manual', [], True), ('Manual', ['J-1 needed'], True),
+    ('', ['Custom resume'], True), ('Manual', [], False), ('Manual', ['J-1 needed'], False),
     ('Auto', ['J-1 needed', 'Custom resume'], False), ('Review', ['Grad window'], False),
 ])
 def test_needs_human_follows_lane_and_noninformational_flags_only(lane, flags, expected):
@@ -297,10 +297,10 @@ def test_visa_warning_notes_alone_do_not_create_human_caveat(warning):
     assert not section_text(html, 'Needs human') and not section_text(html, 'Apply batch')
 
 
-def test_already_tracked_confirmation_groups_dropped_without_losing_manual_override():
+def test_already_tracked_and_manual_override_confirmation_groups_dropped():
     assert confirmation_items([email()], [row('Applied')]) == []
     items = confirmation_items([email()], [row(Notes='Not applied')])
-    assert len(items) == 1 and 'manual override' in items[0]
+    assert items == []
 
 
 @pytest.mark.parametrize('caveat', ['requires US sponsorship', 'requires U.S. sponsorship', 'J-1 needed',

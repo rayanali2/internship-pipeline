@@ -59,10 +59,10 @@ def test_known_sender_and_body_identify_company():
     rows=[{'Company Name':'Qualcomm','Position':'Machine Learning Intern','Status':'Wishlist','Notes':'Not applied'}]
     message={'id':'1','subject':'Successfully submitted application','body':'Qualcomm Machine Learning Intern','from':'Careers <jobs@qualcomm.com>'}
     items=confirmation_items([message],rows)
-    assert len(items)==1 and 'Qualcomm' in items[0] and 'manual override' in items[0]
+    assert items == []
 
 def test_cap_applies_to_combined_human_items_with_exact_remainder():
-    rows=[{'id':str(n),'Status':'Wishlist','Company Name':f'Company {n}','Position':'Intern','Apply Lane':'Manual'} for n in range(12)]
+    rows=[{'id':str(n),'Status':'Wishlist','Company Name':f'Company {n}','Position':'Intern','Apply Lane':'Manual','Flags':['Custom resume']} for n in range(12)]
     _,html=render(rows,{'confirmations':[email('1'),email('2','Workstream')]})
     soup=BeautifulSoup(html,'html.parser')
     section=next(s for s in soup.find_all('section') if 'Needs human' in s.h2.text)
