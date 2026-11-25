@@ -227,5 +227,6 @@ def test_stale_source_direct_link_can_improve_fresh_jobright_candidate(monkeypat
     selected, _ = discover(config, http, errors, counts)
     assert not errors and selected == [jr] and selected[0].url == DIRECT
 
-def test_wurl_removed_from_us_company_allowlist():
-    assert 'Wurl' not in load()['filters']['us_eligible_companies']
+def test_us_company_allowlist_replaced():
+    assert 'us_eligible_companies' not in load()['filters']
+    assert 'BAE' in load()['filters']['us_blocked_companies']

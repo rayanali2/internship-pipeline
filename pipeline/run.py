@@ -19,7 +19,7 @@ def empty_report():
 def proposed(job, result, config):
     r = region(job.location, config, job.source)
     tier = 'T1' if r == 'Canada' else 'T2'
-    result = result or {'category': job.category, 'resume_variant': 'General', 'flags': ['J-1 needed'] if r == 'US' else [], 'fit_note': '⚠️ unclassified'}
+    result = result or classify.rule_based(job, config)
     flags = list(result['flags'])
     if any(host in job.url.lower() for host in ('myworkdayjobs', 'taleo', 'icims', 'successfactors', 'oracle')):
         flags.append('Account required')
@@ -89,7 +89,7 @@ def add_jobs(jobs, rows, notion, http, config, report):
         else:
             report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
     candidates.sort(key=lambda pair: (region(pair[0].location, config, pair[0].source) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
-    candidates = candidates[:min(25, config['max_new'])]
+    candidates = candidates[:config['max_new']]
     added = 0
     for start in range(0, len(candidates), 15):
         batch = candidates[start:start+15]
@@ -97,11 +97,10 @@ def add_jobs(jobs, rows, notion, http, config, report):
         for (job, deadlines), result in zip(batch, results):
             if match_existing(job, rows):
                 continue
-            if result and (not result['term_ok'] or result['advanced_degree_only']):
+            if result and (not result['term_ok'] or result['advanced_degree_only'] or
+                           region(job.location, config, job.source) == 'US' and result.get('established') is False):
                 report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
                 continue
-            if result is None:
-                report['errors'].append(f'{job.company} / {job.title}: ⚠️ unclassified (LLM not configured, quota or response error)')
             try:
                 values = proposed(job, result, config)
                 values.update(deadlines)
@@ -234,10 +233,14 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             path.write_text(json.dumps(report, indent=2))
     print('\nRUN SUMMARY')
     for name, count in counts.items():
+        if name == 'source_counts':
+            for source, values in count.items():
+                print(f'{source} {values["kept"]}/{values["fresh48h"]}')
+            continue
         if name in ('workday_checks_skipped', 'forbidden_checks_skipped'):
             print(('Workday checks skipped' if name.startswith('workday') else '403 checks skipped') + ': ' + str(count))
             continue
-        if name in ('pre_filter', 'filter_funnels'):
+        if name in ('pre_filter', 'filter_funnels') or name in counts.get('pre_filter', {}):
             continue
         before = counts.get('pre_filter', {}).get(name)
         print(f'{name}: {count}' + (f' (pre-filter: {before})' if before is not None else ''))

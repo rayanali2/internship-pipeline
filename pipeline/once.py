@@ -1,10 +1,12 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
 from pipeline import reports
 from pipeline.http import pace
+from pipeline.gmail import Gmail
 
 def pipeline_report_today(repo, directory, now=None, runner=None):
     runner = runner or subprocess.run
@@ -33,3 +35,21 @@ def pipeline_report_today(repo, directory, now=None, runner=None):
     if len(runs) >= 1000 and reports.started_today(runs[-1].get('startedAt'), now):
         raise ValueError('Pipeline run history truncated; refusing an unverified writing run')
     return None
+
+def guard_status(repo, directory):
+    checks = {
+        'pipeline': lambda: bool(pipeline_report_today(repo, directory)),
+        'digest': lambda: Gmail().digest_sent_today(),
+    }
+    status = {}
+    for name, check in checks.items():
+        try:
+            status[name] = {'would_skip':check()}
+        except Exception as exc:
+            status[name] = {'unverified':f'{type(exc).__name__}: {exc}'}
+    return status
+
+if __name__ == '__main__':
+    directory = Path('artifacts')
+    directory.mkdir(exist_ok=True)
+    print('READ-ONLY DAILY GUARDS:', json.dumps(guard_status(os.getenv('GITHUB_REPOSITORY', reports.DEFAULT_REPO), directory)))

@@ -1,6 +1,5 @@
 import re
 from datetime import timedelta
-from pipeline.dedup import normalize
 from pipeline import clock
 
 CANADIAN_CITIES = r'\b(?:Toronto|Waterloo|Kitchener|Mississauga|Markham|Ottawa|Montr[eé]al|Vancouver|Calgary|Edmonton|Burnaby|Richmond Hill|Oakville|Halifax|Winnipeg|Qu[eé]bec City|Victoria|Regina|Saskatoon|Hamilton|Brampton|Burlington|Oshawa|Guelph|Kingston|Windsor|Barrie|Sudbury|Thunder Bay|Surrey|Coquitlam|New Westminster|Abbotsford|Langley|Kelowna|Nanaimo|Kamloops|Laval|Longueuil|Gatineau|Sherbrooke|Moncton|Fredericton|Charlottetown|Saint John|St\.? John[\x27’]s|Whitehorse|Yellowknife|Iqaluit)\b'
@@ -31,6 +30,12 @@ FILTER_STAGES = ('active', 'internship', 'title', 'term', 'jobright_term', 'degr
 
 def research_intern(title):
     return bool(re.search(r'\bresearch(?:er)?\b.*\bintern(?:ship)?\b|\bintern(?:ship)?\b.*\bresearch\b', title, re.I))
+
+def fresh48h(job, now=None):
+    now = now or clock.now()
+    new_by_age = job.age_days is not None and 0 <= job.age_days <= 2
+    new_by_date = job.posted is not None and timedelta(0) <= clock.elapsed(job.posted, now) <= timedelta(hours=48)
+    return new_by_age or new_by_date
 
 def research_eligible(title, posting_body):
     if not research_intern(title):
@@ -63,8 +68,6 @@ def rejection_reason(job, config, fresh=True, now=None):
     if term is False:
         return 'term'
     job.term_unclear = term is None
-    if job.source.startswith('jobright') and term is not True:
-        return 'jobright_term'
     advanced_title = re.search(r'\b(?:MBA|Ph\.?D\.?|masters?|master[’\x27]s|MSc|MS)\b', job.title, re.I)
     if advanced_title and not re.search(r'bachelor|undergrad', job.title, re.I):
         return 'degree'
@@ -80,16 +83,17 @@ def rejection_reason(job, config, fresh=True, now=None):
             return 'location'
         if any(x in body for x in ('🛂', '🇺🇸')) or re.search(r'no sponsorship|not.{0,25}sponsor|unable.{0,20}sponsor', body, re.I):
             return 'sponsorship'
-        if normalize(job.company) not in {normalize(c) for c in f['us_eligible_companies']}:
+        company = re.sub(r'[^a-z0-9]+', ' ', job.company.casefold()).strip()
+        if any(re.search(r'(?<!\w)' + re.escape(re.sub(r'[^a-z0-9]+', ' ', c.casefold()).strip()) + r'(?!\w)', company) for c in f['us_blocked_companies']):
+            return 'us_company'
+        if re.search(r'\bboeing\b', company) and re.search(r'\b(?:defen[cs]e|military|weapons?|combat|missiles?|fighters?)\b', body, re.I):
             return 'us_company'
     job.category = next((k for k, pattern in f['categories'].items() if re.search(pattern, job.title, re.I)), '')
     if not job.category:
         return 'category'
     if job.source == 'jobright_data' and not re.search(r'data engineer|\bAI\b|\bML\b|machine learning|data scien|artificial intelligence', body, re.I):
         return 'jobright_data'
-    new_by_age = job.age_days is not None and 0 <= job.age_days <= 2
-    new_by_date = job.posted is not None and timedelta(0) <= clock.elapsed(job.posted, now) <= timedelta(hours=48)
-    if fresh and not (new_by_age or new_by_date):
+    if fresh and not fresh48h(job, now):
         return 'freshness'
     return None
 

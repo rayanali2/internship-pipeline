@@ -65,6 +65,7 @@ def test_classify_missing_and_empty(monkeypatch):
     monkeypatch.delenv('GEMINI_API_KEY', raising=False)
     monkeypatch.setenv('LLM_PROVIDER', 'gemini')
     assert classify([]) == []
-    assert classify([Job('A','B','Canada','https://example.com','test')]) == [None]
+    result = classify([Job('A','B','Canada','https://example.com','test')])[0]
+    assert result['fit_note'] == 'auto-classified' and result['established'] is None
     with pytest.raises(ValueError, match='maximum'):
         classify([None] * 16)

@@ -44,6 +44,9 @@ jobs:
           else
             python -m pipeline run
           fi
+      - name: Check daily guards (read-only, dry runs only)
+        if: ${{ inputs.dry_run == true }}
+        run: python -m pipeline.once
       - uses: actions/upload-artifact@v4
         if: always()
         with:

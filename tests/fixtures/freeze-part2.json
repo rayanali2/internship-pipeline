@@ -1,0 +1,149 @@
+{
+  "captured_at": "2026-11-24T21:36:18.778932-05:00",
+  "cases": [
+    {
+      "label": "Benchling",
+      "source": "zapply",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+      "sha256": "ec18414120c5eaf6d281b3f136b257a1cbc62aee396310ca2a24e51eadbf3889",
+      "line_number": 114,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **Benchling** | Software Engineer, Intern (Summer 2027) | San Francisco, CA | 1d | \u2705 Sponsor | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/ashby-benchling-96370d1b-d35e-446b-8e26-dce088860099?s=gh-internships-2027) |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "Illumio eng",
+      "source": "jobright_swe",
+      "parser": "jobright",
+      "url": "https://raw.githubusercontent.com/jobright-ai/2026-Software-Engineer-Internship/master/README.md",
+      "sha256": "3bf31aa5d33f264c85cccc250ce40c1e33a9127fc79e87dc6d0e1e8fe93fedb2",
+      "line_number": 156,
+      "header": "| Company | Job Title | Location | Work Model | Date Posted |",
+      "line": "| **[Illumio](http://www.illumio.com)** | **[Engineering Intern, Security Platforms](https://jobright.ai/jobs/info/6b04d05913646880439e5af8?utm_campaign=1079&utm_source=git)** | Sunnyvale, CA, United States | On Site | Nov 23 |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "Illumio PM",
+      "source": "jobright_pm",
+      "parser": "jobright",
+      "url": "https://raw.githubusercontent.com/jobright-ai/2026-Product-Management-Internship/master/README.md",
+      "sha256": "89163424cfa4c780875e4cfc9e09bfe5b285b694a69ec273887645007815fed2",
+      "line_number": 79,
+      "header": "| Company | Job Title | Location | Work Model | Date Posted |",
+      "line": "| **[Illumio](http://www.illumio.com)** | **[Product Management Intern, Solution Economics](https://jobright.ai/jobs/info/6b04cdfe7fd2e33bde0979f5?utm_campaign=1047&utm_source=git)** | Sunnyvale, CA, United States | On Site | Nov 23 |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "ASML AI Engineer",
+      "source": "zapply",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+      "sha256": "ec18414120c5eaf6d281b3f136b257a1cbc62aee396310ca2a24e51eadbf3889",
+      "line_number": 187,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **ASML** | Internship/Co-Op: AI Engineer | San Jose, CA, USA | 1d | \u2705 Sponsor | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/workday-asml-asmlext1-J-00358477?s=gh-internships-2027) |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "Oscar SWE",
+      "source": "zapply",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+      "sha256": "ec18414120c5eaf6d281b3f136b257a1cbc62aee396310ca2a24e51eadbf3889",
+      "line_number": 113,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **Oscar Health** | Software Engineering Intern | New York, New York, United States | 1d | \u2705 Sponsor | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/greenhouse-oscar-8407472?s=gh-internships-2027) |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "Altera Toronto",
+      "source": "zapply_canada",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Canada-Internships-2027/main/README.md",
+      "sha256": "35b4b91ae64a8c6b83cfb8db8573d8926fcd6f2191fab958391ab0505b09bb32",
+      "line_number": 202,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **Altera** | AI Software Development Engineer Intern | Toronto | 53m |  | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/workday-altera-altera-R03487?s=gh-canada-internships-2027) |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "Strava",
+      "source": "vanshb03",
+      "parser": "vanshb03",
+      "url": "https://raw.githubusercontent.com/vanshb03/Summer2027-Internships/dev/README.md",
+      "sha256": "39a31b443dc632a4124c395598e53fe7a6c936a5d18870008848ee3309aa8a30",
+      "line_number": 363,
+      "header": "| Company | Role | Location | Application/Link | Date Posted |",
+      "line": "| Strava | Software Engineering Intern, Server, User Lifecycle | San Francisco, CA | <a href=\"https://go.vansh.nyc/1H9?s=y\"><img src=\"https://i.imgur.com/u1KNU8z.png\" width=\"118\" alt=\"Apply\"></a> | Nov 13 |",
+      "keep": true,
+      "fresh": false
+    },
+    {
+      "label": "Whatnot",
+      "source": "jobright_swe",
+      "parser": "jobright",
+      "url": "https://raw.githubusercontent.com/jobright-ai/2026-Software-Engineer-Internship/master/README.md",
+      "sha256": "3bf31aa5d33f264c85cccc250ce40c1e33a9127fc79e87dc6d0e1e8fe93fedb2",
+      "line_number": 148,
+      "header": "| Company | Job Title | Location | Work Model | Date Posted |",
+      "line": "| **[Whatnot](https://www.whatnot.com)** | **[Software Engineer Intern (Summer 2027)](https://jobright.ai/jobs/info/6a962810c8763a3a87ffec45?utm_campaign=1079&utm_source=git)** | San Francisco, CA, United States | Hybrid | Nov 24 |",
+      "keep": true,
+      "fresh": true
+    },
+    {
+      "label": "BAE",
+      "source": "zapply",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+      "sha256": "ec18414120c5eaf6d281b3f136b257a1cbc62aee396310ca2a24e51eadbf3889",
+      "line_number": 119,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **BAE Systems** | Software Developer Intern III, Summer 2027 | Durham, North Carolina | 2d |  | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/phenom-bae-systems-133253BR?s=gh-internships-2027) |",
+      "keep": false,
+      "fresh": false
+    },
+    {
+      "label": "Booz Allen",
+      "source": "jobright_data",
+      "parser": "jobright",
+      "url": "https://raw.githubusercontent.com/jobright-ai/2026-Data-Analysis-Internship/master/README.md",
+      "sha256": "feae0be197818609d58bc31b75795ed0f42d085637903d6d5cd889ebd087d4ef",
+      "line_number": 96,
+      "header": "| Company | Job Title | Location | Work Model | Date Posted |",
+      "line": "| **[Booz Allen Hamilton](http://www.boozallen.com)** | **[University - 2027 Summer Games Data Scientist Intern - Royal Oak, MI](https://jobright.ai/jobs/info/6ae8b8846c51033758f41f4a?utm_campaign=1066&utm_source=git)** | Detroit, MI, United States | On Site | Nov 24 |",
+      "keep": false,
+      "fresh": false
+    },
+    {
+      "label": "Pharmacy Intern",
+      "source": "zapply",
+      "parser": "zapply",
+      "url": "https://raw.githubusercontent.com/zapplyjobs/Internships-2027/main/README.md",
+      "sha256": "ec18414120c5eaf6d281b3f136b257a1cbc62aee396310ca2a24e51eadbf3889",
+      "line_number": 634,
+      "header": "| Company | Role | Location | Posted | Visa | **Apply** |",
+      "line": "| **CVS Health** | Pharmacy Intern - Grad | MD - Annapolis | 6m |  | [<img src=\"images/apply.png\" width=\"100\" alt=\"Apply\">](https://zapply.jobs/l/d/workday-cvshealth-cvs-health-careers-R1114485?s=gh-internships-2027) |",
+      "keep": false,
+      "fresh": false
+    },
+    {
+      "label": "PhD",
+      "source": "jobright_data",
+      "parser": "jobright",
+      "url": "https://raw.githubusercontent.com/jobright-ai/2026-Data-Analysis-Internship/master/README.md",
+      "sha256": "feae0be197818609d58bc31b75795ed0f42d085637903d6d5cd889ebd087d4ef",
+      "line_number": 98,
+      "header": "| Company | Job Title | Location | Work Model | Date Posted |",
+      "line": "| **[PIMCO](http://www.pimco.com)** | **[2027 Summer Intern \u2013 PhD Quant Research Analyst, Client Solutions & Analytics, US](https://jobright.ai/jobs/info/6a96ccefd13b4819f39dd0b2?utm_campaign=1066&utm_source=git)** | Newport Beach, CA, United States | On Site | Nov 23 |",
+      "keep": false,
+      "fresh": false
+    }
+  ]
+}
