@@ -40,6 +40,10 @@ def test_boeing_defense_not_all_commercial_and_company_boundaries():
 def test_abbreviated_and_reversed_explicit_terms(value, expected):
     assert term_status(value) is expected
 
+def test_clearance_obtain_requirement_from_live_qinetiq_posting():
+    item = job(company='QinetiQ', body='Must be able to obtain a DoD security clearance.')
+    assert rejection_reason(item, load()) == 'citizenship'
+
 @pytest.mark.parametrize('source', ['jobright_swe', 'jobright_pm', 'jobright_data', 'test'])
 @pytest.mark.parametrize('term,expected', [('', True), ('Summer 2027', True), ('Winter 2027', False), ('Summer 2026', False)])
 def test_unstated_jobright_term_is_source_independent(source, term, expected):

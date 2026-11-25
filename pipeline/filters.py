@@ -75,7 +75,7 @@ def rejection_reason(job, config, fresh=True, now=None):
         return 'degree'
     if re.search(r'(?:MBA|Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:MBA|Ph\.?D|master\W?s)|^(?:MBA|PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
         return 'degree'
-    if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,25}(?:citizen|clearance)', body, re.I):
+    if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,80}(?:citizen|clearance)', body, re.I):
         return 'citizenship'
     r = region(job.location, config, job.source)
     if r is None:
