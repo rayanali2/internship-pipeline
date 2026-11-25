@@ -6,6 +6,7 @@ from dateutil import parser
 from pipeline.models import Job
 from pipeline.dedup import identify, clean_url, aggregator
 from pipeline.http import is_jobright
+from pipeline import clock
 
 def closing(value, start, left, right):
     depth, i = 1, start + 1
@@ -53,18 +54,18 @@ def text(value):
     return BeautifulSoup(value, 'html.parser').get_text(' ', strip=True).strip('* ')
 
 def date(value, now=None):
-    now = now or datetime.now(timezone.utc)
+    now = clock.local(now or clock.now())
     if not value:
         return None
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, timezone.utc)
+        return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, clock.TORONTO)
     value = str(value).strip()
     age = re.fullmatch(r'(\d+)\s*(h|d|mo)', value)
     if age:
-        return now - timedelta(hours=int(age[1]) * {'h': 1, 'd': 24, 'mo': 720}[age[2]])
+        return (now.astimezone(timezone.utc) - timedelta(hours=int(age[1]) * {'h': 1, 'd': 24, 'mo': 720}[age[2]])).astimezone(clock.TORONTO)
     try:
         result = parser.parse(value, default=now.replace(hour=0, minute=0, second=0, microsecond=0))
-        result = result.replace(tzinfo=result.tzinfo or timezone.utc)
+        result = clock.local(result)
         if not re.search(r'20\d\d', value) and result > now + timedelta(days=2):
             result = result.replace(year=result.year - 1)
         return result

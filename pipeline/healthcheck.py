@@ -1,11 +1,12 @@
 import re
-from datetime import date, timedelta
+from datetime import timedelta
 from urllib.parse import urlsplit
 from dateutil import parser
 from pipeline.dedup import aggregator, company_title, identify
 from pipeline.sources import greenhouse, ashby, lever
 from pipeline.sources.common import text
 from pipeline.http import is_jobright, invalid_destination, hop_detail
+from pipeline import clock
 
 CLOSED = r'no longer accepting|position has been filled|job not found|no longer available'
 RESTRICTED = r'US citizens? only|U\.?S\.? citizenship|(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|must.{0,25}(?:citizen|clearance)'
@@ -45,10 +46,10 @@ def check_deadline(job, http, errors=None):
         if re.search(CLOSED + '|' + RESTRICTED, content, re.I):
             return {}, True
         deadline = deadline_from_text(content)
-        result = {'Deadline Type': 'Fixed date' if deadline else 'Rolling / none posted', 'Last Checked': date.today().isoformat()}
+        result = {'Deadline Type': 'Fixed date' if deadline else 'Rolling / none posted', 'Last Checked': clock.today().isoformat()}
         if deadline:
             result['Application Deadline'] = deadline
-        return result, bool(deadline and deadline < date.today().isoformat())
+        return result, bool(deadline and deadline < clock.today().isoformat())
     except Exception as exc:
         if errors is not None:
             errors.append(f'Deadline {job.company}: {type(exc).__name__}: {exc}')
@@ -121,7 +122,7 @@ def run(rows, notion, http, inventory, errors, report=None):
             continue
         try:
             flags = row.get('Flags', [])
-            if row.get('Application Deadline', '9999')[:10] < date.today().isoformat() and row.get('Application Deadline'):
+            if row.get('Application Deadline', '9999')[:10] < clock.today().isoformat() and row.get('Application Deadline'):
                 update = {'Deadline Type': 'Closed', 'Flags': list(dict.fromkeys(flags + ['Closed?']))}
             elif aggregator(row.get('Website', '')):
                 matches = [j for j in inventory if company_title(j.company, j.title) == company_title(row.get('Company Name', ''), row.get('Position', ''))]
@@ -129,7 +130,7 @@ def run(rows, notion, http, inventory, errors, report=None):
                     continue
                 update = {'Flags': list(dict.fromkeys(flags + ['Closed?']))}
             elif row.get('Website'):
-                update = {'Last Checked': date.today().isoformat()} if live(row, http) else {'Deadline Type': 'Closed', 'Flags': list(dict.fromkeys(flags + ['Closed?']))}
+                update = {'Last Checked': clock.today().isoformat()} if live(row, http) else {'Deadline Type': 'Closed', 'Flags': list(dict.fromkeys(flags + ['Closed?']))}
             else:
                 continue
             if update.get('Deadline Type') == 'Closed' or 'Closed?' in update.get('Flags', []):

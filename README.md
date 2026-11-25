@@ -77,10 +77,13 @@ Closed/Closed? rows are excluded from Apply batch, Needs human, Manual apply and
 
 The repository is `rayanali2/internship-pipeline`. For a new installation, create a **private** repository, push main, add the six repository secrets above, and enable Actions. Review a dry-run before allowing real writes. GitHub CLI commands below require an authenticated `gh` session or a process-local `GH_TOKEN` with repository/Actions access; that token is separate from the six pipeline secrets and must not be committed.
 
-* `.github/workflows/pipeline.yml`: `0 11 * * *`, steps 1–5 via `python -m pipeline run`.
-* `.github/workflows/digest.yml`: `0 13 * * *`, step 6 via `python -m pipeline digest`.
+* `.github/workflows/pipeline.yml`: primary `17 10 * * *`, backup `47 12 * * *`, steps 1–5 via `python -m pipeline run`.
+* `.github/workflows/digest.yml`: primary `3 13 * * *`, backup `33 15 * * *`, step 6 via `python -m pipeline digest`.
 * Both support **workflow_dispatch** in the Actions UI. Pipeline has a boolean **dry_run** input, default **false**. Check it for a read-only validation; leaving it unchecked permits real writes. Scheduled runs do not supply the input and continue to write normally.
-* Crons are fixed UTC: the pipeline is 06:00 Toronto standard time / 07:00 daylight time; the digest is 08:00 standard / 09:00 daylight time. Actions scheduled delivery is best effort. Claude triage should run between the two workflows (~07:15 standard time).
+* Crons are fixed UTC. Pipeline primary: 05:17 Toronto standard / 06:17 daylight; backup: 07:47 standard / 08:47 daylight. Digest primary: 08:03 standard / 09:03 daylight; backup: 10:33 standard / 11:33 daylight. An external Toronto-aware cron may also dispatch at 05:17 and 08:03 local time. Actions delivery is best effort; triage should run between the primary pipeline and digest.
+* Real pipeline runs check successful Actions runs and their report artifacts for today's Toronto date; a verified non-dry-run with no failed stages makes later invocations exit successfully without writes. Duplicate runs retain the original report for the digest. GitHub API/artifact failures stop the writing run rather than risking duplicates. Local real runs also require authenticated `gh`; Actions uses its read-only `github.token` with `actions: read`. Existing concurrency groups serialize scheduled and externally dispatched invocations.
+* Digests check Gmail Sent for today's Toronto digest addressed only to `DIGEST_TO` and exit successfully if it was already sent. Sent-check failures prevent sending. Dry runs and previews bypass both daily guards and never satisfy them.
+* Calendar dates, digest subjects, new-today, health checks and posting dates use `America/Toronto`. Timestamp freshness remains an inclusive 48 elapsed hours, including across DST changes; date-only source postings are interpreted at Toronto midnight.
 
 ```sh
 # Read-only Actions validation (all six secrets remain available):
@@ -91,11 +94,11 @@ gh run watch RUN_ID --repo rayanali2/internship-pipeline --exit-status
 # REAL writes; omit dry_run or explicitly set it false only when intended:
 gh workflow run pipeline.yml --repo rayanali2/internship-pipeline --ref main -f dry_run=false
 
-# Sends another real email to DIGEST_TO; run after the pipeline finishes:
+# Sends today's digest to DIGEST_TO only if not already sent; run after the pipeline finishes:
 gh workflow run digest.yml --repo rayanali2/internship-pipeline --ref main
 ```
 
-A dry-run prints proposals in the Actions log and uploads a marked `run-report.json` artifact. A subsequent digest can use it when that run started today in Toronto, but clearly labels it as proposed changes only. Repeated manual digests send repeated emails.
+A dry-run prints proposals in the Actions log and uploads a marked `run-report.json` artifact. A subsequent digest can use it when that run started today in Toronto, but clearly labels it as proposed changes only. Repeated real manual runs are subject to the same daily guards; `--dry-run` and `--digest-preview` remain available for repeated read-only checks.
 
 ## Live source verification and tests
 

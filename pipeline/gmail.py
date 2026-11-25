@@ -1,13 +1,13 @@
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta
 from email.message import EmailMessage
 from email.utils import getaddresses
 import os
 import re
-import time
 import unicodedata
 from pipeline.dedup import normalize
 from pipeline.http import pace
+from pipeline import clock
 
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.send']
 DIGEST_EXCLUSION = '-subject:"Internship digest"'
@@ -58,17 +58,43 @@ class Gmail:
                 walk(raw['payload'])
                 messages.append({'id': item['id'], 'thread_id': raw.get('threadId', ''), 'labels':raw.get('labelIds', []), 'subject': headers.get('subject', ''), 'from': headers.get('from', ''),
                     'to': headers.get('to', ''), 'in_reply_to': headers.get('in-reply-to', ''), 'body': '\n'.join(body) or raw.get('snippet', ''),
-                    'date': datetime.fromtimestamp(int(raw['internalDate']) / 1000, timezone.utc).date().isoformat(),
+                    'date': datetime.fromtimestamp(int(raw['internalDate']) / 1000, clock.TORONTO).date().isoformat(),
                     'url': 'https://mail.google.com/mail/u/0/#all/' + item['id']})
             token = data.get('nextPageToken')
             if not token:
                 return messages
+
+    def digest_sent_today(self, now=None):
+        today = clock.today(now)
+        start = datetime.combine(today, time.min, clock.TORONTO)
+        end = start + timedelta(days=1)
+        query = f'in:sent subject:"Internship digest" after:{int(start.timestamp()) - 1} before:{int(end.timestamp())}'
+        recipient = os.getenv('DIGEST_TO', '').casefold()
+        if not recipient:
+            raise ValueError('DIGEST_TO not configured')
+        token = None
+        while True:
+            data = self.execute(self.service.users().messages().list(userId='me', q=query, pageToken=token, maxResults=100))
+            for item in data.get('messages', []):
+                raw = self.execute(self.service.users().messages().get(userId='me', id=item['id'], format='metadata', metadataHeaders=['Subject', 'To']))
+                headers = {h['name'].lower():h['value'] for h in raw['payload'].get('headers', [])}
+                recipients = {address.casefold() for _, address in getaddresses([headers.get('to', '')])}
+                sent_date = datetime.fromtimestamp(int(raw['internalDate']) / 1000, clock.TORONTO).date()
+                if ('SENT' in raw.get('labelIds', []) and sent_date == today and recipients == {recipient}
+                        and headers.get('subject', '').startswith(f'Internship digest · {today:%b %d} ·')):
+                    return True
+            token = data.get('nextPageToken')
+            if not token:
+                return False
 
     def send_digest(self, subject, html, dry_run=False):
         recipient = os.getenv('DIGEST_TO', '')
         addresses = getaddresses([recipient])
         if len(addresses) != 1 or addresses[0][1] != recipient or not re.fullmatch(r'[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+', recipient):
             raise ValueError('DIGEST_TO must be one plain email address')
+        if not dry_run and self.digest_sent_today():
+            print('Skipping digest: today\'s digest was already sent (America/Toronto).')
+            return
         message = EmailMessage()
         message['To'] = recipient
         message['Subject'] = subject

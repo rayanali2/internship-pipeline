@@ -1,18 +1,18 @@
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
-from zoneinfo import ZoneInfo
+from pipeline import clock
+from pipeline.clock import TORONTO
 
-TORONTO = ZoneInfo('America/Toronto')
 DEFAULT_REPO = 'rayanali2/internship-pipeline'
 
 def toronto_today(now=None):
-    return (now or datetime.now(timezone.utc)).astimezone(TORONTO).date()
+    return clock.today(now)
 
 def started_today(started_at, now=None):
     try:

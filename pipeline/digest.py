@@ -1,5 +1,5 @@
 from collections import Counter
-from datetime import date, timedelta
+from datetime import timedelta
 from html import escape
 from email.utils import parseaddr
 import re
@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pipeline.dedup import normalize
 from pipeline.gmail import match_application, application_update_allowed, is_own_digest, message_kind, already_tracked
 from pipeline.reports import actions_url
+from pipeline import clock
 
 def subject(today, new, to_apply, followups):
     return f'Internship digest · {today:%b %d} · {new} new · {to_apply} to apply · {followups} follow-ups'
@@ -65,7 +66,7 @@ def confirmation_items(messages, rows):
     return items
 
 def render(rows, report, today=None):
-    today = today or date.today()
+    today = today or clock.today()
     iso = today.isoformat()
     sections = []
     def section(title, items):
@@ -86,7 +87,7 @@ def render(rows, report, today=None):
     followups = [r for r in rows if r.get('Outreach Status') in ('Sent', 'Followed up') and r.get('Outreach Sent') and r['Outreach Sent'][:10] <= (today - timedelta(days=7)).isoformat()]
     section('⏰ Follow-ups due', [line(r) + '<p>Hi ' + e(r.get('Outreach Contact') or '[Name]') + ', just following up on my note about the ' + e(r.get('Position')) + ' role.<br>If you think I could be a fit, would you be open to a quick chat? — Rayan</p>' for r in followups])
     ids = set(report.get('new_ids', []))
-    new = [r for r in rows if r['id'] in ids or r.get('created_time', '')[:10] == iso]
+    new = [r for r in rows if r['id'] in ids or clock.date_of(r.get('created_time', '')) == today]
     section('🆕 New today', [f'<strong>{tier}</strong><ul>' + ''.join('<li>' + line(r) + ' · ' + e(r.get('Location')) + ' · ' + e(', '.join(r.get('Flags', []))) + '</li>' for r in new if r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']')) + '</ul>' for tier in ('T1', 'T2') if any(r.get('Tier', '').startswith(tier) or r.get('Notes', '').startswith('[' + tier + ']') for r in new)])
     decision_flags = {'Custom resume', 'Grad window', '12-month', 'French', 'Essay questions'}
     def needs_decision(row):

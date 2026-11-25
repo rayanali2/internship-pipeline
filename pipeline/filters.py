@@ -1,20 +1,30 @@
 import re
-from datetime import datetime, timezone, timedelta
+from datetime import timedelta
 from pipeline.dedup import normalize
+from pipeline import clock
+
+CANADIAN_CITIES = r'\b(?:Toronto|Waterloo|Kitchener|Mississauga|Markham|Ottawa|Montr[eé]al|Vancouver|Calgary|Edmonton|Burnaby|Richmond Hill|Oakville|Halifax|Winnipeg|Qu[eé]bec City|Victoria|Regina|Saskatoon|Hamilton|Brampton|Burlington|Oshawa|Guelph|Kingston|Windsor|Barrie|Sudbury|Thunder Bay|Surrey|Coquitlam|New Westminster|Abbotsford|Langley|Kelowna|Nanaimo|Kamloops|Laval|Longueuil|Gatineau|Sherbrooke|Moncton|Fredericton|Charlottetown|Saint John|St\.? John[\x27’]s|Whitehorse|Yellowknife|Iqaluit)\b'
+US_CITIES = r'\b(?:SF|NYC|LA|San Francisco|New York City|Los Angeles|San Jose|Seattle|Austin|Boston|Denver|Chicago|Sunnyvale|Mountain View|Palo Alto|Bellevue|Redmond|Menlo Park|Cupertino|Santa Clara|San Diego|San Mateo|Foster City|San Bruno|Irvine|Sacramento|Berkeley|Oakland|Boulder|Atlanta|Miami|Dallas|Houston|San Antonio|Pittsburgh|Philadelphia|Portland|Phoenix|Tempe|Scottsdale|Minneapolis|Saint Paul|St\.? Louis|Detroit|Ann Arbor|Madison|Milwaukee|Raleigh|Durham|Charlotte|Nashville|Indianapolis|Columbus|Cincinnati|Cleveland|Salt Lake City|Provo|Lehi|Reston|Herndon|McLean|Arlington|Jersey City|Newark|Hoboken|Princeton)\b'
 
 def term_status(value):
     target = bool(re.search(r'summer\s*2027|(?:may|june|july|august|sep\w*)\s*(?:\d{1,2},?\s*)?2027|2027.{0,30}(?:may|june|july|august|sep\w*)', value, re.I))
     other = bool(re.search(r'(?:fall|autumn|winter|spring)\s*20\d\d|summer\s*(?!2027)20\d\d|(?:may|june|july|august)\s*202[0-689]', value, re.I))
     return True if target else False if other else None
 
-def region(location, config):
+def region(location, config, source=''):
     f = config['filters']
     if re.search(f['us'], location, re.I):
         return 'US'
     if re.search(f['canada'], location, re.I):
         return 'Canada'
-    if re.search(f['foreign_only'], location, re.I):
+    if re.search(r'(?<!\w)(?:' + f['foreign_only'] + r')(?!\w)', location, re.I):
         return None
+    if re.search(CANADIAN_CITIES, location, re.I):
+        return 'Canada'
+    if re.search(US_CITIES, location, re.I):
+        return 'US'
+    if source in ('zapply_canada', 'canadian'):
+        return 'Canada'
     return 'Remote/Other' if re.search('remote|anywhere|worldwide', location, re.I) else None
 
 FILTER_STAGES = ('active', 'internship', 'title', 'term', 'jobright_term', 'degree', 'citizenship', 'location', 'sponsorship', 'us_company', 'category', 'jobright_data', 'freshness')
@@ -34,7 +44,7 @@ def research_eligible(title, posting_body):
     return not bool(re.search(r'(?:'+enrollment+r').{0,160}'+degree+'|'+degree+r'.{0,160}(?:'+enrollment+r')', posting_body, re.I | re.S))
 
 def rejection_reason(job, config, fresh=True, now=None):
-    now = now or datetime.now(timezone.utc)
+    now = now or clock.now()
     f = config['filters']
     body = job.title + ' ' + job.body + ' ' + job.term
     if not job.active or any(x in body for x in ('🔒', '🎓')):
@@ -62,7 +72,7 @@ def rejection_reason(job, config, fresh=True, now=None):
         return 'degree'
     if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,25}(?:citizen|clearance)', body, re.I):
         return 'citizenship'
-    r = region(job.location, config)
+    r = region(job.location, config, job.source)
     if r is None:
         return 'location'
     if r == 'US':
@@ -78,7 +88,7 @@ def rejection_reason(job, config, fresh=True, now=None):
     if job.source == 'jobright_data' and not re.search(r'data engineer|\bAI\b|\bML\b|machine learning|data scien|artificial intelligence', body, re.I):
         return 'jobright_data'
     new_by_age = job.age_days is not None and 0 <= job.age_days <= 2
-    new_by_date = job.posted is not None and timedelta(0) <= now - job.posted <= timedelta(hours=48)
+    new_by_date = job.posted is not None and timedelta(0) <= clock.elapsed(job.posted, now) <= timedelta(hours=48)
     if fresh and not (new_by_age or new_by_date):
         return 'freshness'
     return None

@@ -4,6 +4,7 @@ import os
 from pipeline.config import load
 from pipeline.http import pace, USER_AGENT
 from pipeline.gmail import message_kind
+from pipeline import clock
 
 def draft(row):
     from google import genai
@@ -29,7 +30,7 @@ def addresses(value):
 def run(rows, notion, gmail, config, report):
     count = 0
     for row in rows:
-        if row.get('Status') == 'Applied' and not row.get('Outreach Status') and (row.get('id') in report.get('applied_ids', []) or row.get('Date Applied') == date.today().isoformat()):
+        if row.get('Status') == 'Applied' and not row.get('Outreach Status') and (row.get('id') in report.get('applied_ids', []) or row.get('Date Applied') == clock.today().isoformat()):
             try:
                 update = {'Outreach Status': 'To find', 'Outreach Channel': 'LinkedIn'}
                 if config.get('DRAFT_OUTREACH', False):

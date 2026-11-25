@@ -44,7 +44,7 @@ def test_workday_requisition_matches_shortlink_despite_title_change():
 
 @pytest.mark.parametrize('location,expected', [
     ('Des Moines, IA, Waterloo, IA, Moline, IL', 'US'), ('Waterloo, Ontario', 'Canada'),
-    ('Waterloo, ON', 'Canada'), ('Waterloo', None), ('Toronto', None),
+    ('Waterloo, ON', 'Canada'), ('Waterloo', 'Canada'), ('Toronto', 'Canada'),
     ('Portland, Maine', 'US'), ('Remote Canada / New Mexico', 'US'), ('Remote Canada', 'Canada')])
 def test_region_province_country_and_us_priority(location, expected):
     assert region(location, load()) == expected

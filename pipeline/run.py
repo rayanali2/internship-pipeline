@@ -1,10 +1,10 @@
-from datetime import datetime, timezone, date
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
-from pipeline import classify, healthcheck, outreach, gmail, digest, postings, reports
+from pipeline import classify, healthcheck, outreach, gmail, digest, postings, reports, clock, once
 from pipeline.config import load
 from pipeline.http import PoliteSession, is_jobright, invalid_destination
 from pipeline.notion import Notion
@@ -14,10 +14,10 @@ from pipeline.filters import region, keep, research_eligible
 from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator, direct_apply_url, prefer_direct_links
 
 def empty_report():
-    return {'date': reports.toronto_today().isoformat(), 'started_at':datetime.now(timezone.utc).isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
+    return {'date': clock.today().isoformat(), 'started_at':clock.now().isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
 
 def proposed(job, result, config):
-    r = region(job.location, config)
+    r = region(job.location, config, job.source)
     tier = 'T1' if r == 'Canada' else 'T2'
     result = result or {'category': job.category, 'resume_variant': 'General', 'flags': ['J-1 needed'] if r == 'US' else [], 'fit_note': '⚠️ unclassified'}
     flags = list(result['flags'])
@@ -28,14 +28,14 @@ def proposed(job, result, config):
         fit_note = re.sub(r'\b(?:summer|winter|spring|fall|autumn|may|june|july|august|september)(?:\s+20\d{2})?\b|\b20\d{2}\b', '', fit_note, flags=re.I)
         fit_note = re.sub(r'\s+', ' ', fit_note).strip()
     note = fit_note + (' · ⚠️ term not stated' if job.term_unclear else '')
-    age = max(0, (datetime.now(timezone.utc) - job.posted).days) if job.posted else '?'
+    age = max(0, (clock.today() - clock.date_of(job.posted)).days) if job.posted else '?'
     values = {'Company Name': job.company, 'Position': job.title, 'Status': 'Wishlist',
         'Tier': tier, 'Category': result['category'], 'Region': r,
         'Location': job.location, 'Website': clean_url(job.url), 'Job ID': job.job_id, 'Source': job.source,
         'Resume Variant': result['resume_variant'], 'Flags': list(dict.fromkeys(flags)),
         'Notes': f'[{tier}] posted {age}d via {job.source} · {note}'}
     if job.posted:
-        values['Date Posted'] = job.posted.date().isoformat()
+        values['Date Posted'] = clock.date_of(job.posted).isoformat()
     return values
 
 def add_jobs(jobs, rows, notion, http, config, report):
@@ -88,7 +88,7 @@ def add_jobs(jobs, rows, notion, http, config, report):
             candidates.append((job, values))
         else:
             report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
-    candidates.sort(key=lambda pair: (region(pair[0].location, config) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
+    candidates.sort(key=lambda pair: (region(pair[0].location, config, pair[0].source) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
     candidates = candidates[:min(25, config['max_new'])]
     added = 0
     for start in range(0, len(candidates), 15):
@@ -147,6 +147,14 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
     config = load(config_path)
     report = empty_report()
     path = Path(report_path)
+    if command == 'run' and not dry_run and not preview:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        previous = once.pipeline_report_today(os.getenv('GITHUB_REPOSITORY', reports.DEFAULT_REPO), path.parent)
+        if previous:
+            previous['idempotent_skip'] = True
+            path.write_text(json.dumps(previous, indent=2))
+            print('Skipping pipeline: successful non-dry-run already ran today (America/Toronto).')
+            return previous
     if command == 'digest':
         if path.exists():
             try:
@@ -180,9 +188,15 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
         jobs, _ = discover(config, http, report['errors'], counts)
         counts['unique_after_filters'] = len(jobs)
     else:
+        mailbox = step('gmail_startup', gmail.Gmail) if command == 'digest' else None
+        if command == 'digest' and mailbox and not dry_run and not preview and mailbox.digest_sent_today():
+            print('Skipping digest: today\'s digest was already sent (America/Toronto).')
+            report['counts']['digest_skipped'] = 1
+            return report
         notion = step('notion_startup', lambda: Notion(config, dry_run or bool(preview), http))
         rows = step('notion_query', notion.rows, []) if notion else []
-        mailbox = step('gmail_startup', gmail.Gmail)
+        if command != 'digest':
+            mailbox = step('gmail_startup', gmail.Gmail)
         if command == 'run':
             jobs, inventory = step('discovery', lambda: discover(config, http, report['errors'], counts), ([], []))
             if notion and counts.get('notion_query') != 'FAILED':

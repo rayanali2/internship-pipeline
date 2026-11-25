@@ -1,7 +1,8 @@
 name: Internship digest
 on:
   schedule:
-    - cron: '0 13 * * *'
+    - cron: '3 13 * * *'
+    - cron: '33 15 * * *'
   workflow_dispatch:
 permissions:
   contents: read
