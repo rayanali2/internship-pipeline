@@ -6,8 +6,10 @@ CANADIAN_CITIES = r'\b(?:Toronto|Waterloo|Kitchener|Mississauga|Markham|Ottawa|M
 US_CITIES = r'\b(?:SF|NYC|LA|San Francisco|New York City|Los Angeles|San Jose|Seattle|Austin|Boston|Denver|Chicago|Sunnyvale|Mountain View|Palo Alto|Bellevue|Redmond|Menlo Park|Cupertino|Santa Clara|San Diego|San Mateo|Foster City|San Bruno|Irvine|Sacramento|Berkeley|Oakland|Boulder|Atlanta|Miami|Dallas|Houston|San Antonio|Pittsburgh|Philadelphia|Portland|Phoenix|Tempe|Scottsdale|Minneapolis|Saint Paul|St\.? Louis|Detroit|Ann Arbor|Madison|Milwaukee|Raleigh|Durham|Charlotte|Nashville|Indianapolis|Columbus|Cincinnati|Cleveland|Salt Lake City|Provo|Lehi|Reston|Herndon|McLean|Arlington|Jersey City|Newark|Hoboken|Princeton)\b'
 
 def term_status(value):
+    value = re.sub(r"\b(summer|fall|autumn|winter|spring|may|june|july|august|september)\s*['’](\d{2})\b", r'\1 20\2', value, flags=re.I)
     target = bool(re.search(r'summer\s*2027|(?:may|june|july|august|sep\w*)\s*(?:\d{1,2},?\s*)?2027|2027.{0,30}(?:may|june|july|august|sep\w*)', value, re.I))
-    other = bool(re.search(r'(?:fall|autumn|winter|spring)\s*20\d\d|summer\s*(?!2027)20\d\d|(?:may|june|july|august)\s*202[0-689]', value, re.I))
+    target = target or bool(re.search(r'\b2027\b[^.\n]{0,30}\bsummer\b', value, re.I))
+    other = bool(re.search(r'(?:fall|autumn|winter|spring)\s*20\d\d|summer\s*(?!2027)20\d\d|(?:may|june|july|august)\s*202[0-689]|\b20\d{2}\b[^.\n]{0,30}\b(?:fall|autumn|winter|spring)\b', value, re.I))
     return True if target else False if other else None
 
 def region(location, config, source=''):

@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 from pipeline import classify, clock, digest, once
 from pipeline.config import load
-from pipeline.filters import keep, rejection_reason
+from pipeline.filters import keep, rejection_reason, term_status
 from pipeline.models import Job
 from pipeline.run import add_jobs, empty_report, proposed
 from pipeline.sources import discover
@@ -33,6 +33,12 @@ def test_boeing_defense_not_all_commercial_and_company_boundaries():
     assert keep(job(company='Tiny Unknown LLC'), load())
     assert not keep(job(body='US citizenship required'), load())
     assert not keep(job(body='no sponsorship'), load())
+
+@pytest.mark.parametrize('value,expected', [("Winter'27 Co-Op",False), ('Winter’27',False),
+    ('2027 Internship, Spring - Data Science',False), ('2027 Summer Software Engineer Intern',True),
+    ("Summer'27",True), ('Summer 2027 or Fall 2027',True)])
+def test_abbreviated_and_reversed_explicit_terms(value, expected):
+    assert term_status(value) is expected
 
 @pytest.mark.parametrize('source', ['jobright_swe', 'jobright_pm', 'jobright_data', 'test'])
 @pytest.mark.parametrize('term,expected', [('', True), ('Summer 2027', True), ('Winter 2027', False), ('Summer 2026', False)])
@@ -107,7 +113,10 @@ def test_only_explicit_false_drops_us_classification(monkeypatch, location, esta
             values['established'] = established
         return values
     notion, created = prepare_adds(monkeypatch, result)
-    assert add_jobs([job(location=location)], [], notion, None, load(), empty_report()) == expected
+    report = empty_report()
+    assert add_jobs([job(location=location)], [], notion, None, load(), report) == expected
+    if not expected:
+        assert report['classification_skips'][0]['established'] is False
     assert all('unclassified' not in row['Notes'] for row in created)
 
 @pytest.mark.parametrize('size,cap,expected', [(45,40,40), (45,7,7), (0,40,0)])
@@ -117,7 +126,9 @@ def test_configurable_max_new_above_25(monkeypatch, size, cap, expected):
     config['max_new'] = cap
     notion, created = prepare_adds(monkeypatch, classify.rule_based)
     items = [job(company=f'Company{i}', url=f'https://employer.example/jobs/{i}') for i in range(size)]
-    assert add_jobs(items, [], notion, None, config, empty_report()) == expected
+    report = empty_report()
+    assert add_jobs(items, [], notion, None, config, report) == expected
+    assert len(report['deferred_by_cap']) == max(0, size - cap)
     assert len(created) == expected
 
 @pytest.mark.parametrize('case', FIXTURE['cases'], ids=lambda case: case['label'])

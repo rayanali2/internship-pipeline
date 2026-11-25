@@ -89,6 +89,7 @@ def add_jobs(jobs, rows, notion, http, config, report):
         else:
             report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
     candidates.sort(key=lambda pair: (region(pair[0].location, config, pair[0].source) != 'Canada', pair[1].get('Application Deadline', '9999'), aggregator(pair[0].url), -(pair[0].posted.timestamp() if pair[0].posted else 0)))
+    report['deferred_by_cap'] = [{'company':j.company, 'title':j.title} for j, _ in candidates[config['max_new']:]]
     candidates = candidates[:config['max_new']]
     added = 0
     for start in range(0, len(candidates), 15):
@@ -99,6 +100,9 @@ def add_jobs(jobs, rows, notion, http, config, report):
                 continue
             if result and (not result['term_ok'] or result['advanced_degree_only'] or
                            region(job.location, config, job.source) == 'US' and result.get('established') is False):
+                report.setdefault('classification_skips', []).append({'company':job.company, 'title':job.title,
+                    'term_ok':result['term_ok'], 'advanced_degree_only':result['advanced_degree_only'],
+                    'established':result.get('established')})
                 report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
                 continue
             try:
