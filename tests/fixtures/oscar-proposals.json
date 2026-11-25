@@ -1,0 +1,19 @@
+{
+  "workflow_run_id": 45540137161,
+  "proposals": [
+    {
+      "Company Name": "Oscar Health",
+      "Position": "Software Engineer Intern",
+      "Location": "NYC",
+      "Website": "https://oscarhealth.com/careers/jobs?gh_jid=8407472",
+      "Job ID": "url:https://oscarhealth.com/careers/jobs?gh_jid=8407472"
+    },
+    {
+      "Company Name": "Oscar Health",
+      "Position": "Software Engineering Intern",
+      "Location": "New York, NY",
+      "Website": "https://oscarhealth.com/careers/jobs/8407472-software-engineering-intern?gh_jid=8407472",
+      "Job ID": "url:https://oscarhealth.com/careers/jobs/8407472-software-engineering-intern?gh_jid=8407472"
+    }
+  ]
+}
