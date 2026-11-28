@@ -75,3 +75,12 @@ def test_digest_order_and_escaping():
     _, html = render([row, manual], {'errors':['<oops>'], 'actions':[{'subject':'OA', 'url':'https://example.com'}]})
     assert '<script>' not in html and 'javascript:' not in html
     assert html.index('Action needed') < html.index('Apply batch') < html.index('Needs human') < html.index('Run errors')
+
+def test_independently_authorized_sponsorship_kept_and_defense_blocked():
+    body = 'Summer 2027. We do not provide immigration sponsorship for internship positions; however, candidates who are independently eligible for employment authorization, including F-1 students with CPT or OPT, may be considered.'
+    assert keep(job(location='San Jose, CA', company='Illumio', body=body), load(), now=NOW)
+    assert not keep(job(location='Seattle, WA', body='Summer 2027 no sponsorship'), load(), now=NOW)
+    for company in ('Shield AI', 'Anduril Industries', 'Arete', 'Sierra Nevada Corporation', 'Leonardo DRS'):
+        assert not keep(job(location='Dallas, TX', company=company), load(), now=NOW)
+    assert not keep(job(location='Tempe, AZ', company='Viasat', title='Embedded SWE Intern - Viasat Government'), load(), now=NOW)
+    assert keep(job(location='Carlsbad, CA', company='Viasat', title='Software Engineer Intern'), load(), now=NOW)

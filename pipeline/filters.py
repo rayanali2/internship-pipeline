@@ -83,7 +83,10 @@ def rejection_reason(job, config, fresh=True, now=None):
     if r == 'US':
         if re.search(r'\bremote\b', job.location, re.I):
             return 'location'
-        if any(x in body for x in ('🛂', '🇺🇸')) or re.search(r'no sponsorship|not.{0,25}sponsor|unable.{0,20}sponsor', body, re.I):
+        no_sponsor = re.search(r'no sponsorship|not.{0,25}sponsor|unable.{0,20}sponsor', body, re.I)
+        # "No sponsorship, but independently authorized candidates (CPT/OPT) considered" is fine: his J-1 comes via Waterloo.
+        independently_ok = re.search(r'independently\s+(?:eligible|authori[sz]ed)|\bCPT\b|\bOPT\b', body, re.I)
+        if any(x in body for x in ('🛂', '🇺🇸')) or (no_sponsor and not independently_ok):
             return 'sponsorship'
         company = re.sub(r'[^a-z0-9]+', ' ', job.company.casefold()).strip()
         if any(re.search(r'(?<!\w)' + re.escape(re.sub(r'[^a-z0-9]+', ' ', c.casefold()).strip()) + r'(?!\w)', company) for c in f['us_blocked_companies']):
