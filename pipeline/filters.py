@@ -73,9 +73,11 @@ def rejection_reason(job, config, fresh=True, now=None):
     advanced_title = re.search(r'\b(?:MBA|Ph\.?D\.?|masters?|master[’\x27]s|MSc|MS)\b', job.title, re.I)
     if advanced_title and not re.search(r'bachelor|undergrad', job.title, re.I):
         return 'degree'
+    if re.search(r'(?:currently\s+)?(?:pursuing|enrolled in)\s+(?:an?\s+)?(?:MS|M\.S\.|MSc|master\W?s|Ph\.?D)\b(?!\s*(?:or|/)\s*(?:BS|B\.S\.|bachelor))', job.body, re.I) and not re.search(r'bachelor|undergrad|\bBS\b|B\.S\.', job.body, re.I):
+        return 'degree'
     if re.search(r'(?:MBA|Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:MBA|Ph\.?D|master\W?s)|^(?:MBA|PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
         return 'degree'
-    if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,80}(?:citizen|clearance)', body, re.I):
+    if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,80}(?:citizen|clearance)|\bITAR\b|U\.?S\.? persons?\b', body, re.I):
         return 'citizenship'
     r = region(job.location, config, job.source)
     if r is None:

@@ -84,3 +84,8 @@ def test_independently_authorized_sponsorship_kept_and_defense_blocked():
         assert not keep(job(location='Dallas, TX', company=company), load(), now=NOW)
     assert not keep(job(location='Tempe, AZ', company='Viasat', title='Embedded SWE Intern - Viasat Government'), load(), now=NOW)
     assert keep(job(location='Carlsbad, CA', company='Viasat', title='Software Engineer Intern'), load(), now=NOW)
+
+def test_itar_and_pursuing_ms_filtered():
+    assert not keep(job(location='Los Angeles, CA', body='Summer 2027. This position requires access to ITAR-controlled data; applicants must be U.S. persons.'), load(), now=NOW)
+    assert not keep(job(location='New York, NY', body='Summer 2027. Currently pursuing a MS degree in Computer Science.'), load(), now=NOW)
+    assert keep(job(location='New York, NY', body='Summer 2027. Currently pursuing a BS or MS degree in Computer Science.'), load(), now=NOW)
