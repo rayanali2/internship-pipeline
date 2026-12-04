@@ -12,12 +12,14 @@ from pipeline.filters import region
 class Classification(BaseModel):
     model_config = ConfigDict(extra='forbid')
     tier: Literal['T1', 'T2']
-    category: Literal['SWE', 'AI/ML', 'PM', 'Data', 'iOS/Mobile']
+    category: Literal['SWE', 'AI/ML', 'PM', 'Data', 'iOS/Mobile', 'Security', 'Business', 'Product Eng/GTM']
     region: Literal['Canada', 'US', 'Remote/Other']
     resume_variant: Literal['Backend', 'AI_ML', 'General', 'Product_Engineering', 'Custom']
-    flags: list[Literal['Grad window', '12-month', 'French', 'J-1 needed', 'Essay questions', 'Custom resume', 'Account required']]
+    flags: list[Literal['Grad window', '8-month', '12-month', 'French', 'J-1 needed', 'Essay questions', 'Custom resume', 'Account required']]
     term_ok: bool
     advanced_degree_only: bool
+    grad_excluded: bool
+    term_months: int | None
     established: StrictBool | None
     deadline: str | None
     fit_note: str
@@ -29,12 +31,23 @@ or non Summer 2027 roles by term_ok=false. Set advanced_degree_only=true for MBA
 otherwise false, including roles accepting bachelor's students. Unstated term is acceptable with a caveat.
 established=true for public companies, big tech, unicorns or well-funded startups; false only when there is
 clear evidence the company is not established by those criteria. Use null when unknown; never infer false from unfamiliarity.
-Category SWE, AI/ML, PM, Data, iOS/Mobile. Backend resume for SWE/backend/full-stack/infra/test automation;
-AI_ML for ML/AI/LLM/data science; Product_Engineering for PM/APM/TPM/product engineer/forward deployed;
-General if unclear; Custom for C++/systems/graphics/embedded/game engine/Salesforce/iOS-only.
-Flags: Grad window if explicit class/graduation years exclude 2031, final-year requirement or unclear returning-to-school;
-12-month for longer than 4 months; French if requested; J-1 needed for US; Essay questions if visible free-text;
-Custom resume for Custom variant; Account required for Workday/Taleo/iCIMS/SuccessFactors/Oracle.
+Category: SWE, AI/ML, PM (PM/APM/TPM/product owner/product ops), Data (data engineering/analytics/BI),
+iOS/Mobile, Security (cybersecurity, security engineering, SOC, appsec), Business (business/technology/systems
+analyst, strategy & operations, IT, tech consulting analyst, bank technology analyst), Product Eng/GTM (product
+engineer, forward deployed, solutions/sales/customer engineer, GTM engineering, growth engineer, devrel).
+Resume: Backend for SWE/backend/full-stack/infra/test automation/Security; AI_ML for ML/AI/LLM/data science;
+Product_Engineering for PM/APM/TPM/Product Eng/GTM; General for Business, Data analyst, or unclear;
+Custom for C++/systems/graphics/embedded/game engine/Salesforce/iOS-only.
+term_months: the internship length in months if the posting states it (shortest option offered), else null.
+grad_excluded=true ONLY when the posting explicitly states graduation dates/class years or a class standing
+(e.g. rising junior/senior, completed junior year, final-year students, graduating Dec 2027-Summer 2028) that a
+first-year graduating April 2031 does not meet; false when it is unstated or merely vague.
+Flags: Grad window if the graduation/returning-to-school requirement is unclear (not explicit exclusion);
+8-month for 5-8 months; 12-month for longer than 8 months; French if requested; J-1 needed for US;
+Essay questions if visible free-text; Custom resume for Custom variant;
+Account required for Workday/Taleo/iCIMS/SuccessFactors/Oracle.
+Defense: Canadian defense or Canadian government security roles are fine (he is a Canadian citizen and can hold a
+Canadian clearance); US roles needing US citizenship, US-person status, ITAR or a US clearance are not (term_ok=false).
 deadline ISO YYYY-MM-DD or null; Workday accepted-until-day-prior means subtract one day.
 fit_note is ONE short line suggesting a relevant project plus caveat. Projects: Magic Hour (YC W24) current SWE & Growth
 intern Python/TS; Ray multi-agent LLM assistant RAG pgvector tool calling Ollama; Closet Agent/DemoFork LLM agents RAG
@@ -62,13 +75,14 @@ def strip_sponsorship_caveats(note):
 def rule_based(job, config=None):
     config = config or load()
     category = next((name for name, pattern in config['filters']['categories'].items() if re.search(pattern, job.title, re.I)), 'SWE')
-    resume = {'SWE':'Backend', 'AI/ML':'AI_ML', 'PM':'Product_Engineering', 'Data':'AI_ML', 'iOS/Mobile':'Custom'}[category]
+    resume = {'SWE':'Backend', 'AI/ML':'AI_ML', 'PM':'Product_Engineering', 'Data':'AI_ML', 'iOS/Mobile':'Custom',
+              'Security':'Backend', 'Business':'General', 'Product Eng/GTM':'Product_Engineering'}[category]
     location = region(job.location, config, job.source) or 'Remote/Other'
     flags = ['J-1 needed'] if location == 'US' else []
     if resume == 'Custom':
         flags.append('Custom resume')
     return dict(tier='T1' if location == 'Canada' else 'T2', category=category, region=location,
-                resume_variant=resume, flags=flags, term_ok=True, advanced_degree_only=False,
+                resume_variant=resume, flags=flags, term_ok=True, advanced_degree_only=False, grad_excluded=False, term_months=None,
                 established=None, deadline=None, fit_note='auto-classified')
 
 def error_text(exc):

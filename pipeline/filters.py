@@ -28,7 +28,39 @@ def region(location, config, source=''):
         return 'Canada'
     return 'Remote/Other' if re.search('remote|anywhere|worldwide', location, re.I) else None
 
-FILTER_STAGES = ('active', 'internship', 'title', 'term', 'jobright_term', 'degree', 'citizenship', 'location', 'sponsorship', 'us_company', 'category', 'jobright_data', 'freshness')
+FILTER_STAGES = ('active', 'internship', 'title', 'term', 'term_length', 'jobright_term', 'degree', 'citizenship', 'location', 'sponsorship', 'us_company', 'category', 'jobright_data', 'freshness')
+
+WORDS = {'three':3, 'four':4, 'five':5, 'six':6, 'seven':7, 'eight':8, 'nine':9, 'ten':10, 'eleven':11, 'twelve':12, 'sixteen':16}
+PLACEMENT = r'(?:internship|intern|co-?op|term|placement|work term|program|position|contract|assignment|role)'
+NUMBER = r'(\d{1,2}|' + '|'.join(WORDS) + r')'
+
+def term_months(value):
+    """Shortest internship length the posting offers, in months, or None if it doesn't say."""
+    found = []
+    for pattern in (NUMBER + r'[\s-]*months?[\s-]*(?:long\s+|paid\s+|full[\s-]time\s+)?' + PLACEMENT,
+                    PLACEMENT + r'[^.\n]{0,25}?\b(?:of|for|lasting|is|duration:?)\s+' + NUMBER + r'[\s-]*months?'):
+        for match in re.finditer(pattern, value, re.I):
+            number = match.group(1).lower()
+            months = int(number) if number.isdigit() else WORDS[number]
+            if 2 <= months <= 24:
+                found.append(months)
+    for match in re.finditer(r'((?:\b\d{1,2}\s*(?:,|/|or|and|-)\s*)+\d{1,2})[\s-]*months?[\s-]*' + PLACEMENT, value, re.I):
+        found.extend(int(n) for n in re.findall(r'\d{1,2}', match.group(1)) if 2 <= int(n) <= 24)
+    if re.search(r'\byear[\s-]long\b|\b(?:one|1|full)[\s-]year\s+' + PLACEMENT + r'|\byear at \w+', value, re.I):
+        found.append(12)
+    if re.search(r'\b(?:4|four)[\s-]*months?\b', value, re.I):
+        found.append(4)
+    return min(found) if found else None
+
+def top_tier(company, config):
+    name = company.casefold()
+    return any(c.casefold() in name for c in config['filters'].get('top_tier_companies', []))
+
+def term_length_ok(months, company, config):
+    """Co-op is 4 months; 5-8 months only for a top-tier company; never longer than 8."""
+    if not months or months <= 4:
+        return True
+    return months <= 8 and top_tier(company, config)
 
 def research_intern(title):
     return bool(re.search(r'\bresearch(?:er)?\b.*\bintern(?:ship)?\b|\bintern(?:ship)?\b.*\bresearch\b', title, re.I))
@@ -70,6 +102,8 @@ def rejection_reason(job, config, fresh=True, now=None):
     if term is False:
         return 'term'
     job.term_unclear = term is None
+    if not term_length_ok(term_months(body), job.company, config):
+        return 'term_length'
     advanced_title = re.search(r'\b(?:MBA|Ph\.?D\.?|masters?|master[’\x27]s|MSc|MS)\b', job.title, re.I)
     if advanced_title and not re.search(r'bachelor|undergrad', job.title, re.I):
         return 'degree'
@@ -77,9 +111,14 @@ def rejection_reason(job, config, fresh=True, now=None):
         return 'degree'
     if re.search(r'(?:MBA|Ph\.?D|master\W?s|MS|MSc)[ -]*(?:only|required)|(?:must|require\w*|pursu\w*).{0,30}(?:MBA|Ph\.?D|master\W?s)|^(?:MBA|PhD|Master\W?s)(?:\s+PhD)?\s*$', job.body, re.I) and not re.search(r'bachelor|undergrad', job.body, re.I):
         return 'degree'
-    if re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,80}(?:citizen|clearance)|\bITAR\b|U\.?S\.? persons?\b', body, re.I):
-        return 'citizenship'
     r = region(job.location, config, job.source)
+    gate = re.search(r'(?:security\s+clearance|citizenship)\s+(?:is\s+)?required|US citizens? only|U\.?S\.? citizenship|must.{0,80}(?:citizen|clearance)|\bITAR\b|U\.?S\.? persons?\b', body, re.I)
+    if gate:
+        # Canadian citizenship / Canadian clearance (e.g. Canadian defense, CSE, DND) is fine: he is a Canadian citizen.
+        context = body[max(0, gate.start() - 100):gate.end() + 100]
+        us_specific = re.search(r'\bU\.?S\.?A?\b|United States|American|\bITAR\b|\bEAR\b|green card|permanent resident of the', context, re.I)
+        if not (r == 'Canada' and not us_specific):
+            return 'citizenship'
     if r is None:
         return 'location'
     if r == 'US':
@@ -98,8 +137,7 @@ def rejection_reason(job, config, fresh=True, now=None):
     job.category = next((k for k, pattern in f['categories'].items() if re.search(pattern, job.title, re.I)), '')
     if not job.category:
         return 'category'
-    if job.source == 'jobright_data' and not re.search(r'data engineer|\bAI\b|\bML\b|machine learning|data scien|artificial intelligence', body, re.I):
-        return 'jobright_data'
+    # Data/business analyst roles are wanted now (BBA + CS), so jobright_data no longer filters to DE/ML only.
     if fresh and not fresh48h(job, now):
         return 'freshness'
     return None

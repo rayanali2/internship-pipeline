@@ -17,7 +17,7 @@ def test_canadian_parse_and_funnel():
     assert jobs[9].company == 'Intelcom | Dragonfly' and not jobs[9].active
     selected, funnel = filter_jobs(jobs, load(), now=datetime(2026, 11, 21, tzinfo=timezone.utc))
     assert not selected
-    assert funnel == {'active':8, 'internship':8, 'title':8, 'term':7, 'jobright_term':7, 'degree':7,
+    assert funnel == {'active':8, 'internship':8, 'title':8, 'term':7, 'term_length':7, 'jobright_term':7, 'degree':7,
         'citizenship':7, 'location':7, 'sponsorship':7, 'us_company':7, 'category':7, 'jobright_data':7, 'freshness':0}
     # Try to disprove a parser/filter problem: the same rows are eligible when fresh.
     selected, _ = filter_jobs(jobs, load(), now=datetime(2026, 11, 18, 12, tzinfo=timezone.utc))

@@ -25,6 +25,22 @@ def report_today(report, now=None):
     started = report.get('pipeline_run_started_at') or report.get('started_at')
     return started_today(started, now) if started else report.get('date') == toronto_today(now).isoformat()
 
+def slot(at=None):
+    """The pipeline runs once per half-day: an AM slot (before noon Toronto) and a PM slot."""
+    local = clock.local(at or clock.now())
+    return local.date(), local.hour < 12
+
+def started_same_slot(started_at, now=None):
+    try:
+        started = datetime.fromisoformat(started_at.replace('Z', '+00:00'))
+        return started.tzinfo is not None and slot(started) == slot(now)
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+def report_same_slot(report, now=None):
+    started = report.get('pipeline_run_started_at') or report.get('started_at')
+    return started_same_slot(started, now) if started else report_today(report, now) and slot(now)[1]
+
 def actions_url(repo=None):
     repo = repo or os.getenv('GITHUB_REPOSITORY', DEFAULT_REPO)
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo):
