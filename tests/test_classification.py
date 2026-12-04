@@ -5,7 +5,7 @@ from google import genai
 from pipeline.classify import classify
 from pipeline.models import Job
 
-RESULT = {'tier':'T1', 'category':'SWE', 'region':'Canada', 'resume_variant':'Backend', 'flags':[], 'term_ok':True, 'advanced_degree_only':False, 'established':True, 'deadline':None, 'fit_note':'Lead with Ray.'}
+RESULT = {'tier':'T1', 'category':'SWE', 'region':'Canada', 'resume_variant':'Backend', 'flags':[], 'term_ok':True, 'advanced_degree_only':False, 'grad_excluded':False, 'term_months':None, 'established':True, 'deadline':None, 'fit_note':'Lead with Ray.'}
 
 def test_schema_compatible_and_strict_validation(monkeypatch):
     calls = []

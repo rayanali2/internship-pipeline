@@ -42,7 +42,7 @@ def test_dedup_reordered_student_intern_title():
 def test_terms(value, expected):
     assert term_status(value) is expected
 
-@pytest.mark.parametrize('kwargs,expected', [({}, True), ({'location':'London, UK'}, False), ({'title':'Mechanical Engineering Intern'}, False), ({'title':'Software Intern 🔒'}, False), ({'title':'Software Intern 🎓'}, False), ({'body':'Winter 2027'}, False), ({'body':'Summer 2027 US citizens only'}, False), ({'body':'Summer 2027 security clearance required'}, False), ({'location':'Seattle, WA', 'company':'Tiny Unknown LLC'}, True), ({'location':'Seattle, WA', 'company':'Lyft'}, True), ({'location':'Seattle, WA', 'body':'Summer 2027 no sponsorship'}, False), ({'body':'Must be pursuing a PhD Summer 2027'}, False), ({'body':'Summer 2027 Bachelor or MS student'}, True), ({'body':'', 'source':'test'}, True), ({'body':'', 'source':'jobright_swe'}, True), ({'posted':None}, False)])
+@pytest.mark.parametrize('kwargs,expected', [({}, True), ({'location':'London, UK'}, False), ({'title':'Mechanical Engineering Intern'}, False), ({'title':'Software Intern 🔒'}, False), ({'title':'Software Intern 🎓'}, False), ({'body':'Winter 2027'}, False), ({'body':'Summer 2027 US citizens only'}, False), ({'body':'Summer 2027 security clearance required'}, True), ({'location':'Seattle, WA', 'body':'Summer 2027 security clearance required'}, False), ({'body':'Summer 2027 US security clearance required'}, False), ({'body':'Summer 2027 12-month co-op'}, False), ({'company':'Tiny Unknown LLC', 'body':'Summer 2027 8-month co-op'}, False), ({'company':'Shopify', 'body':'Summer 2027 8-month co-op'}, True), ({'company':'Palantir', 'title':'Year at Palantir - Software Engineer, Internship'}, False), ({'body':'Summer 2027 4-month co-op'}, True), ({'title':'Business Systems Analyst Co-op'}, True), ({'title':'Cybersecurity Analyst Intern'}, True), ({'title':'Audit Intern'}, False), ({'title':'Growth Marketing Intern'}, False), ({'title':'GTM Engineer Intern'}, True), ({'location':'Seattle, WA', 'company':'Tiny Unknown LLC'}, True), ({'location':'Seattle, WA', 'company':'Lyft'}, True), ({'location':'Seattle, WA', 'body':'Summer 2027 no sponsorship'}, False), ({'body':'Must be pursuing a PhD Summer 2027'}, False), ({'body':'Summer 2027 Bachelor or MS student'}, True), ({'body':'', 'source':'test'}, True), ({'body':'', 'source':'jobright_swe'}, True), ({'posted':None}, False)])
 def test_filters(kwargs, expected):
     assert keep(job(**kwargs), load(), now=NOW) is expected
 
@@ -60,7 +60,7 @@ def test_reported_age_inclusive_boundary():
 def test_remote_foreign_location_and_degree_options():
     assert not keep(job(location='Remote in Germany'), load(), now=NOW)
     assert keep(job(body='Summer 2027 pursuing a bachelor or masters degree'), load(), now=NOW)
-    assert not keep(job(source='jobright_data', title='Data Analyst Intern'), load(), now=NOW)
+    assert keep(job(source='jobright_data', title='Data Analyst Intern'), load(), now=NOW)
 
 def test_digest_subject_and_empty():
     assert subject(date(2026, 11, 21), 2, 3, 4) == 'Internship digest · Nov 21 · 2 new · 3 to apply · 4 follow-ups'
@@ -89,3 +89,18 @@ def test_itar_and_pursuing_ms_filtered():
     assert not keep(job(location='Los Angeles, CA', body='Summer 2027. This position requires access to ITAR-controlled data; applicants must be U.S. persons.'), load(), now=NOW)
     assert not keep(job(location='New York, NY', body='Summer 2027. Currently pursuing a MS degree in Computer Science.'), load(), now=NOW)
     assert keep(job(location='New York, NY', body='Summer 2027. Currently pursuing a BS or MS degree in Computer Science.'), load(), now=NOW)
+
+def test_term_months_and_slots():
+    from pipeline.filters import term_months
+    from pipeline import reports
+    from datetime import datetime, timezone
+    assert term_months('This is a 12-month internship') == 12
+    assert term_months('4, 8 or 12 month co-op terms available') == 4
+    assert term_months('Year at Palantir') == 12
+    assert term_months('requires 12 months of experience') is None
+    assert term_months('Summer 2027 internship') is None
+    am = datetime(2026, 12, 4, 10, 17, tzinfo=timezone.utc)   # 5:17 Toronto
+    backup = datetime(2026, 12, 4, 12, 47, tzinfo=timezone.utc)  # 7:47 Toronto
+    pm = datetime(2026, 12, 4, 19, 17, tzinfo=timezone.utc)   # 14:17 Toronto
+    assert reports.started_same_slot(am.isoformat(), backup)
+    assert not reports.started_same_slot(am.isoformat(), pm)

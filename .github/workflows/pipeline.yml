@@ -1,8 +1,12 @@
 name: Internship pipeline
 on:
   schedule:
+    # Twice a day (UTC). AM: 5:17 Toronto (EST) + 7:47 backup. PM: 2:17 pm + 3:17 pm backup.
+    # Each half-day slot writes at most once (see once.pipeline_report_today); backups skip if the primary succeeded.
     - cron: '17 10 * * *'
     - cron: '47 12 * * *'
+    - cron: '17 19 * * *'
+    - cron: '17 20 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
