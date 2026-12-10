@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from pipeline import classify, healthcheck, outreach, gmail, digest, postings, reports, clock, once
@@ -12,6 +13,21 @@ from pipeline.sources import discover
 from pipeline.sources.jobright import resolve as resolve_jobright
 from pipeline.filters import region, keep, research_eligible
 from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator, direct_apply_url, prefer_direct_links
+
+class Budget:
+    """Wall-clock budget for one run so a slow source or stalled API can't burn Actions minutes."""
+    def __init__(self, minutes=None):
+        self.start = time.monotonic()
+        self.seconds = float(minutes) * 60 if minutes else None
+
+    def past(self, fraction):
+        return self.seconds is not None and time.monotonic() - self.start >= self.seconds * fraction
+
+UNLIMITED = Budget()
+
+def defer(report, stage, count=1):
+    deferred = report['counts'].setdefault('deferred_by_time_budget', {})
+    deferred[stage] = deferred.get(stage, 0) + count
 
 def empty_report():
     return {'date': clock.today().isoformat(), 'started_at':clock.now().isoformat(), 'errors': [], 'actions': [], 'confirmations': [], 'new_ids': [], 'counts': {}}
@@ -38,7 +54,7 @@ def proposed(job, result, config):
         values['Date Posted'] = clock.date_of(job.posted).isoformat()
     return values
 
-def add_jobs(jobs, rows, notion, http, config, report):
+def add_jobs(jobs, rows, notion, http, config, report, budget=UNLIMITED):
     new, backfilled = [], 0
     prefer_direct_links(jobs)
     for job in jobs:
@@ -67,9 +83,14 @@ def add_jobs(jobs, rows, notion, http, config, report):
                     report['errors'].append(f'Backfill {job.company}: {type(exc).__name__}: {exc}')
             continue
         new.append(job)
+    # Highest-value postings first, so a time-budget cut only drops the least useful tail.
+    new.sort(key=lambda j: (region(j.location, config, j.source) != 'Canada', -(j.posted.timestamp() if j.posted else 0)))
     candidates = []
     # Fetch deadlines before ranking; each candidate URL is fetched at most once (HTTP cache).
-    for job in new:
+    for index, job in enumerate(new):
+        if budget.past(0.45):
+            defer(report, 'posting_fetch', len(new) - index)
+            break
         fetched_body = None
         try:
             fetched_body = postings.body(job.url, http)
@@ -93,6 +114,9 @@ def add_jobs(jobs, rows, notion, http, config, report):
     candidates = candidates[:config['max_new']]
     added = 0
     for start in range(0, len(candidates), 15):
+        if budget.past(0.7):
+            defer(report, 'classification', len(candidates) - start)
+            break
         batch = candidates[start:start+15]
         results = classify.classify([j for j, _ in batch])
         for (job, deadlines), result in zip(batch, results):
@@ -187,6 +211,7 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             counts[name] = 'FAILED'
             return default
     http = PoliteSession(jobright_mode=config.get('jobright_mode', 'github_only'))
+    budget = Budget(config.get('run_budget_minutes')) if command == 'run' else UNLIMITED
     if command == 'discover-preview':
         jobs, _ = discover(config, http, report['errors'], counts)
         counts['unique_after_filters'] = len(jobs)
@@ -204,8 +229,8 @@ def execute(command='run', dry_run=False, preview=None, report_path='artifacts/r
             jobs, inventory = step('discovery', lambda: discover(config, http, report['errors'], counts), ([], []))
             if notion and counts.get('notion_query') != 'FAILED':
                 step('backfill', lambda: backfill(rows, inventory, notion, report['errors']))
-                step('discover_and_classify', lambda: add_jobs(jobs, rows, notion, http, config, report))
-                step('healthcheck', lambda: healthcheck.run(rows, notion, http, inventory, report['errors'], report))
+                step('discover_and_classify', lambda: add_jobs(jobs, rows, notion, http, config, report, budget))
+                step('healthcheck', lambda: healthcheck.run(rows, notion, http, inventory, report['errors'], report, stop=lambda: budget.past(0.92)))
                 step('applications', lambda: gmail.detect(rows, notion, mailbox, report))
                 step('outreach', lambda: outreach.run(rows, notion, mailbox, config, report))
         if command == 'digest' or preview:

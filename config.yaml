@@ -4,6 +4,8 @@ gemini_model: gemini-3.5-flash-lite
 fallback_models: [gemini-3.8-flash]
 openai_model: gpt-4.1-mini
 max_new: 40
+# Wall-clock cap per pipeline run; unfinished work rolls to the next run (keeps Actions free).
+run_budget_minutes: 20
 DRAFT_OUTREACH: false
 sources:
   - name: simplify

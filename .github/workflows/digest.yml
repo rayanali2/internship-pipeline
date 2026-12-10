@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 15
     env:
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      REPORT_KEY: ${{ secrets.REPORT_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
       GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
@@ -33,9 +34,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -m pipeline.reports --repo "$GITHUB_REPOSITORY"
       - run: python -m pipeline digest
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: digest-html
-          path: artifacts/digest.html
-          retention-days: 3
+      # digest.html is no longer uploaded: it holds tracker/contact data and artifacts are public.

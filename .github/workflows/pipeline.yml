@@ -19,10 +19,11 @@ concurrency:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      REPORT_KEY: ${{ secrets.REPORT_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
       GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
@@ -47,9 +48,12 @@ jobs:
       - name: Check daily guards (read-only, dry runs only)
         if: ${{ inputs.dry_run == true }}
         run: python -m pipeline.once
+      - name: Encrypt report (artifacts are public on a public repo)
+        if: always()
+        run: python -m pipeline.reports --encrypt artifacts/run-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pipeline-report
-          path: artifacts/run-report.json
+          path: artifacts/run-report.json.enc
           retention-days: 3

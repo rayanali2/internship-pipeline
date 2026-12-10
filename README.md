@@ -23,6 +23,7 @@ Set these six environment variables locally and as GitHub Actions repository sec
 | `GMAIL_CLIENT_SECRET` | Same OAuth client's secret |
 | `GMAIL_REFRESH_TOKEN` | One-time flow below |
 | `DIGEST_TO` | Your single plain email address; the only allowed recipient |
+| `REPORT_KEY` | Optional. Passphrase that encrypts the `pipeline-report` artifact; falls back to `NOTION_TOKEN` when unset |
 
 ### One-time Gmail OAuth (on your own computer)
 
@@ -75,9 +76,9 @@ Closed/Closed? rows are excluded from Apply batch, Needs human, Manual apply and
 
 ## GitHub Actions
 
-The repository is `rayanali2/internship-pipeline`. For a new installation, create a **private** repository, push main, add the six repository secrets above, and enable Actions. Review a dry-run before allowing real writes. GitHub CLI commands below require an authenticated `gh` session or a process-local `GH_TOKEN` with repository/Actions access; that token is separate from the six pipeline secrets and must not be committed.
+The repository is `rayanali2/internship-pipeline`. For a new installation, create a repository (public keeps Actions minutes free; the report artifact is encrypted and the digest HTML is never uploaded), push main, add the six repository secrets above, and enable Actions. Review a dry-run before allowing real writes. GitHub CLI commands below require an authenticated `gh` session or a process-local `GH_TOKEN` with repository/Actions access; that token is separate from the six pipeline secrets and must not be committed.
 
-* `.github/workflows/pipeline.yml`: primary `17 10 * * *`, backup `47 12 * * *`, steps 1–5 via `python -m pipeline run`.
+* `.github/workflows/pipeline.yml`: primary `17 10 * * *`, backup `47 12 * * *`, steps 1–5 via `python -m pipeline run`. Each run is capped by `run_budget_minutes` (config.yaml, default 20): posting fetches stop at 45% of it, classification at 70%, health checks at 92%, and the rest rolls to the next run (shown as "Deferred to next run" in the digest). LLM calls time out after 90s.
 * `.github/workflows/digest.yml`: primary `3 13 * * *`, backup `33 15 * * *`, step 6 via `python -m pipeline digest`.
 * Both support **workflow_dispatch** in the Actions UI. Pipeline has a boolean **dry_run** input, default **false**. Check it for a read-only validation; leaving it unchecked permits real writes. Scheduled runs do not supply the input and continue to write normally.
 * Crons are fixed UTC. Pipeline primary: 05:17 Toronto standard / 06:17 daylight; backup: 07:47 standard / 08:47 daylight. Digest primary: 08:03 standard / 09:03 daylight; backup: 10:33 standard / 11:33 daylight. An external Toronto-aware cron may also dispatch at 05:17 and 08:03 local time. Actions delivery is best effort; triage should run between the primary pipeline and digest.
