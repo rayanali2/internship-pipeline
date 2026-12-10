@@ -9,6 +9,9 @@ from pipeline.config import load
 from pipeline.http import pace, USER_AGENT
 from pipeline.filters import region
 
+# A stalled LLM response used to hang the whole job until GitHub's 45-minute kill.
+LLM_TIMEOUT_SECONDS = 90
+
 class Classification(BaseModel):
     model_config = ConfigDict(extra='forbid')
     tier: Literal['T1', 'T2']
@@ -117,14 +120,14 @@ def classify_once(batch):
             if provider == 'gemini':
                 from google import genai
                 pace('generativelanguage.googleapis.com')
-                with genai.Client(api_key=key, http_options={'headers': {'User-Agent': USER_AGENT}, 'retry_options': {'attempts': 1}}) as client:
+                with genai.Client(api_key=key, http_options={'headers': {'User-Agent': USER_AGENT}, 'retry_options': {'attempts': 1}, 'timeout': LLM_TIMEOUT_SECONDS * 1000}) as client:
                     response = client.models.generate_content(model=model, contents=content,
                         config={'response_mime_type': 'application/json', 'response_schema': {'type': 'ARRAY', 'items': schema}, 'temperature': 0.1})
                     output = TypeAdapter(list[Classification]).validate_json(response.text)
             else:
                 from openai import OpenAI
                 pace('api.openai.com')
-                response = OpenAI(api_key=key, max_retries=0, default_headers={'User-Agent': USER_AGENT}).chat.completions.create(model=config['openai_model'],
+                response = OpenAI(api_key=key, max_retries=0, timeout=LLM_TIMEOUT_SECONDS, default_headers={'User-Agent': USER_AGENT}).chat.completions.create(model=config['openai_model'],
                     messages=[{'role': 'user', 'content': content + '\nReturn JSON object with key results containing the array.'}],
                     response_format={'type': 'json_object'})
                 output = TypeAdapter(list[Classification]).validate_python(json.loads(response.choices[0].message.content)['results'])

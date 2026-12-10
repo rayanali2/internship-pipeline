@@ -171,10 +171,13 @@ def test_workflows_upload_dry_reports_and_retrieve_date_checked_reports():
     digest = yaml.safe_load((root / '.github/workflows/digest.yml').read_text())
     steps = digest['jobs']['digest']['steps']
     assert any('python -m pipeline.reports' in step.get('run', '') for step in steps)
-    assert any(step.get('with', {}).get('name') == 'digest-html' for step in steps)
+    # Artifacts are public on a public repo: the digest HTML is not uploaded and the report is encrypted.
+    assert not any(step.get('with', {}).get('name') == 'digest-html' for step in steps)
     pipeline = yaml.safe_load((root / '.github/workflows/pipeline.yml').read_text())
     upload = next(step for step in pipeline['jobs']['pipeline']['steps'] if step.get('with', {}).get('name') == 'pipeline-report')
-    assert upload['if'] == 'always()' and upload['with']['path'] == 'artifacts/run-report.json'
+    assert upload['if'] == 'always()' and upload['with']['path'] == 'artifacts/run-report.json.enc'
+    assert any('pipeline.reports --encrypt artifacts/run-report.json' in step.get('run', '') for step in pipeline['jobs']['pipeline']['steps'])
+    assert pipeline['jobs']['pipeline']['timeout-minutes'] <= 25
 
 def job(url, **values):
     return Job(**dict({'company':'Amazon', 'title':'Data Center Infrastructure Engineer Intern', 'location':'California',

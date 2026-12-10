@@ -10,6 +10,31 @@ from pipeline import clock
 from pipeline.clock import TORONTO
 
 DEFAULT_REPO = 'rayanali2/internship-pipeline'
+ENCRYPTED_REPORT = 'run-report.json.enc'
+OPENSSL = ['openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-iter', '200000', '-md', 'sha256']
+
+def report_key():
+    # Artifacts on a public repo are downloadable by anyone, so the report travels encrypted.
+    # A dedicated REPORT_KEY secret is preferred; NOTION_TOKEN is the existing-secret fallback.
+    key = os.getenv('REPORT_KEY') or os.getenv('NOTION_TOKEN')
+    if not key:
+        raise ValueError('REPORT_KEY or NOTION_TOKEN required to encrypt/decrypt the pipeline report')
+    return key
+
+def encrypt_report(source, target):
+    env = dict(os.environ, PIPELINE_REPORT_PASS=report_key())
+    subprocess.run(OPENSSL + ['-salt', '-pass', 'env:PIPELINE_REPORT_PASS', '-in', str(source), '-out', str(target)],
+                   check=True, capture_output=True, env=env)
+
+def read_report(directory):
+    directory = Path(directory)
+    encrypted = directory / ENCRYPTED_REPORT
+    if encrypted.exists():
+        env = dict(os.environ, PIPELINE_REPORT_PASS=report_key())
+        result = subprocess.run(OPENSSL + ['-d', '-pass', 'env:PIPELINE_REPORT_PASS', '-in', str(encrypted)],
+                                check=True, capture_output=True, env=env)
+        return json.loads(result.stdout)
+    return json.loads((directory / 'run-report.json').read_text())
 
 def toronto_today(now=None):
     return clock.today(now)
@@ -47,7 +72,7 @@ def retrieve(repo, target, now=None, runner=None):
             with TemporaryDirectory(prefix='pipeline-report-', dir=target.parent) as directory:
                 runner(['gh', 'run', 'download', str(run['databaseId']), '--repo', repo, '--name', 'pipeline-report',
                         '--dir', directory], check=True, capture_output=True, text=True)
-                candidate = json.loads((Path(directory) / 'run-report.json').read_text())
+                candidate = read_report(directory)
             if not isinstance(candidate, dict) or not isinstance(candidate.get('counts'), dict) or not isinstance(candidate.get('errors'), list):
                 raise ValueError('Invalid pipeline report')
             candidate['pipeline_run_started_at'] = run['startedAt']
@@ -65,7 +90,12 @@ def retrieve(repo, target, now=None, runner=None):
 
 if __name__ == '__main__':
     cli = argparse.ArgumentParser()
+    cli.add_argument('--encrypt', metavar='REPORT', help='Encrypt REPORT to REPORT.enc for upload and exit')
     cli.add_argument('--repo', default=os.getenv('GITHUB_REPOSITORY', DEFAULT_REPO))
     cli.add_argument('--output', default='artifacts/run-report.json')
     args = cli.parse_args()
-    retrieve(args.repo, args.output)
+    if args.encrypt:
+        if Path(args.encrypt).exists():
+            encrypt_report(args.encrypt, args.encrypt + '.enc')
+    else:
+        retrieve(args.repo, args.output)
