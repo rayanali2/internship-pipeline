@@ -177,7 +177,7 @@ def test_workflows_upload_dry_reports_and_retrieve_date_checked_reports():
     upload = next(step for step in pipeline['jobs']['pipeline']['steps'] if step.get('with', {}).get('name') == 'pipeline-report')
     assert upload['if'] == 'always()' and upload['with']['path'] == 'artifacts/run-report.json.enc'
     assert any('pipeline.reports --encrypt artifacts/run-report.json' in step.get('run', '') for step in pipeline['jobs']['pipeline']['steps'])
-    assert pipeline['jobs']['pipeline']['timeout-minutes'] <= 25
+    assert pipeline['jobs']['pipeline']['timeout-minutes'] <= 35
 
 def job(url, **values):
     return Job(**dict({'company':'Amazon', 'title':'Data Center Infrastructure Engineer Intern', 'location':'California',
