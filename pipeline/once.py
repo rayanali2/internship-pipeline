@@ -20,7 +20,7 @@ def pipeline_report_today(repo, directory, now=None, runner=None):
     if not isinstance(runs, list):
         raise ValueError('Invalid pipeline run history; refusing an unverified writing run')
     for run_info in runs:
-        if run_info.get('conclusion') != 'success' or not reports.started_today(run_info.get('startedAt'), now):
+        if run_info.get('conclusion') != 'success' or not reports.started_same_slot(run_info.get('startedAt'), now):
             continue
         with TemporaryDirectory(prefix='pipeline-once-', dir=directory) as target:
             run(['gh', 'run', 'download', str(run_info['databaseId']), '--repo', repo, '--name', 'pipeline-report', '--dir', target])
@@ -28,7 +28,7 @@ def pipeline_report_today(repo, directory, now=None, runner=None):
         if (not isinstance(report, dict) or type(report.get('dry_run')) is not bool
                 or not isinstance(report.get('counts'), dict) or not isinstance(report.get('errors'), list)):
             raise ValueError('Invalid pipeline report; refusing an unverified writing run')
-        if report['dry_run'] or not reports.report_today(report, now) or 'FAILED' in report['counts'].values():
+        if report['dry_run'] or not reports.report_same_slot(report, now) or 'FAILED' in report['counts'].values():
             continue
         report['completed_pipeline_run_id'] = report.get('completed_pipeline_run_id', run_info['databaseId'])
         return report

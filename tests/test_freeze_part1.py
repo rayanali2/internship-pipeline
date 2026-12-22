@@ -50,7 +50,7 @@ def runner_for(runs, reports):
 
 
 def test_schedules_dispatch_permissions_and_serialization():
-    for filename, expected, group in [('pipeline.yml', ['17 10 * * *', '47 12 * * *'], 'internship-notion-writes'),
+    for filename, expected, group in [('pipeline.yml', ['17 10 * * *', '47 12 * * *', '17 19 * * *', '17 20 * * *'], 'internship-notion-writes'),
                                        ('digest.yml', ['3 13 * * *', '33 15 * * *'], 'internship-digest')]:
         config = yaml.safe_load((ROOT / '.github/workflows' / filename).read_text())
         trigger = config.get('on', config.get(True))

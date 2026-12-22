@@ -11,7 +11,7 @@ from pipeline.http import PoliteSession, is_jobright, invalid_destination
 from pipeline.notion import Notion
 from pipeline.sources import discover
 from pipeline.sources.jobright import resolve as resolve_jobright
-from pipeline.filters import region, keep, research_eligible
+from pipeline.filters import region, keep, research_eligible, term_months, term_length_ok, off_focus
 from pipeline.dedup import match_existing, clean_url, identify, unique, aggregator, direct_apply_url, prefer_direct_links
 
 class Budget:
@@ -36,7 +36,10 @@ def proposed(job, result, config):
     r = region(job.location, config, job.source)
     tier = 'T1' if r == 'Canada' else 'T2'
     result = result or classify.rule_based(job, config)
-    flags = list(result['flags'])
+    flags = [f for f in result['flags'] if f not in ('8-month', '12-month')]
+    months = result.get('term_months') or term_months(job.title + ' ' + job.body)
+    if months and 4 < months <= 8:
+        flags.append('8-month')
     if any(host in job.url.lower() for host in ('myworkdayjobs', 'taleo', 'icims', 'successfactors', 'oracle')):
         flags.append('Account required')
     fit_note = classify.strip_sponsorship_caveats(result['fit_note'])
@@ -122,10 +125,15 @@ def add_jobs(jobs, rows, notion, http, config, report, budget=UNLIMITED):
         for (job, deadlines), result in zip(batch, results):
             if match_existing(job, rows):
                 continue
-            if result and (not result['term_ok'] or result['advanced_degree_only'] or
+            months = (result or {}).get('term_months') or term_months(job.title + ' ' + job.body)
+            if result and (not result['term_ok'] or result['advanced_degree_only'] or result.get('grad_excluded') or
+                           not term_length_ok(months, job.company, config) or
+                           off_focus(job, config, result.get('tech_company')) or
                            region(job.location, config, job.source) == 'US' and result.get('established') is False):
                 report.setdefault('classification_skips', []).append({'company':job.company, 'title':job.title,
                     'term_ok':result['term_ok'], 'advanced_degree_only':result['advanced_degree_only'],
+                    'grad_excluded':result.get('grad_excluded'), 'term_months':months,
+                    'tech_company':result.get('tech_company'),
                     'established':result.get('established')})
                 report['counts']['skipped_by_filters'] = report['counts'].get('skipped_by_filters', 0) + 1
                 continue

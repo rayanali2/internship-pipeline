@@ -126,7 +126,7 @@ def test_only_explicit_false_drops_us_classification(monkeypatch, location, esta
 @pytest.mark.parametrize('size,cap,expected', [(45,40,40), (45,7,7), (0,40,0)])
 def test_configurable_max_new_above_25(monkeypatch, size, cap, expected):
     config = load()
-    assert config['max_new'] == 40
+    assert config['max_new'] == 50
     config['max_new'] = cap
     notion, created = prepare_adds(monkeypatch, classify.rule_based)
     items = [job(company=f'Company{i}', url=f'https://employer.example/jobs/{i}') for i in range(size)]
