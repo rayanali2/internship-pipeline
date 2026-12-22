@@ -1,6 +1,6 @@
 import pytest
 from pipeline.config import load
-from pipeline.filters import off_focus
+from pipeline.filters import keep, off_focus
 from pipeline.healthcheck import run
 from pipeline.models import Job
 
@@ -33,3 +33,14 @@ def test_health_check_covers_laned_rows_first():
     rows = [dict(base, Website='https://skip.example/1'), dict(base, Website='https://laned.example/1', **{'Apply Lane': 'Auto', 'Last Checked': '2020-01-01'})]
     run(rows, None, Http(), [], [])
     assert seen[0].startswith('https://laned.example')
+
+@pytest.mark.parametrize('title,wanted', [
+    ('Equipment Engineer Intern - VMEC', False), ('New Product Introduction Engineering Intern', False),
+    ('Semiconductor Equipment Engineering Intern', False), ('Industrial Engineer Intern', False),
+    ('Process Engineering Intern - Buildings', False), ('R&D Engineering Intern', False),
+    ('Engineering Intern - Summer 2027', False), ('Software Engineering Intern', True),
+    ('2027 Engineer Intern - Infrastructure', True), ('Platform Engineer Intern', True), ('AI Engineer Intern', True)])
+def test_non_software_engineering_titles_are_dropped(title, wanted):
+    config = load()
+    posting = Job('Lyft', title, 'Toronto, Canada', 'https://employer.example/job', 'test', body='Summer 2027')
+    assert keep(posting, config, fresh=False) is wanted
