@@ -17,6 +17,7 @@ def job(company, title, location):
     ('Tesla', 'Data Analyst Intern', 'Austin, TX', False, False),
     ('Royal Bank of Canada', 'Business Analyst Intern', 'Toronto, ON, Canada', False, False),
     ('Manulife', 'Business Intelligence Analyst Co-op', 'Toronto, ON', False, False),
+    ('Frost', 'Security Analyst Intern', 'San Antonio, TX', False, False),
     ('Target', 'Software Engineering Internship', 'Minneapolis, MN', False, False),
 ])
 def test_us_analyst_roles_only_at_tech_companies(company, title, location, tech, expected):
