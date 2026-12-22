@@ -24,7 +24,7 @@ def pipeline_report_today(repo, directory, now=None, runner=None):
             continue
         with TemporaryDirectory(prefix='pipeline-once-', dir=directory) as target:
             run(['gh', 'run', 'download', str(run_info['databaseId']), '--repo', repo, '--name', 'pipeline-report', '--dir', target])
-            report = json.loads((Path(target) / 'run-report.json').read_text())
+            report = reports.read_report(target)
         if (not isinstance(report, dict) or type(report.get('dry_run')) is not bool
                 or not isinstance(report.get('counts'), dict) or not isinstance(report.get('errors'), list)):
             raise ValueError('Invalid pipeline report; refusing an unverified writing run')

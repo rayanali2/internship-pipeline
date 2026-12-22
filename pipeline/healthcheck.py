@@ -112,13 +112,22 @@ def check_live(row, http):
         exc.health_response = response
         raise
 
-def run(rows, notion, http, inventory, errors, report=None):
+def run(rows, notion, http, inventory, errors, report=None, stop=None):
     count = 0
     report = report if report is not None else {'counts':{}}
     for key in ('workday_checks_skipped', 'forbidden_checks_skipped'):
         report['counts'].setdefault(key, 0)
-    for row in rows:
-        if row.get('Status') not in ('Wishlist', 'Preparing') or row.get('Deadline Type') == 'Closed':
+    today = clock.today().isoformat()
+    # Rows in an apply lane first (those are the ones about to be applied to), then least recently checked,
+    # so a time-budget cut rotates coverage across days without spending it on skipped rows.
+    pending = sorted((row for row in rows if row.get('Status') in ('Wishlist', 'Preparing') and row.get('Deadline Type') != 'Closed'),
+                     key=lambda row: (not row.get('Apply Lane'), row.get('Last Checked') or ''))
+    for index, row in enumerate(pending):
+        if stop and stop():
+            deferred = report['counts'].setdefault('deferred_by_time_budget', {})
+            deferred['healthcheck'] = deferred.get('healthcheck', 0) + len(pending) - index
+            break
+        if row.get('Last Checked') == today and not (row.get('Application Deadline') and row['Application Deadline'][:10] < today):
             continue
         try:
             flags = row.get('Flags', [])

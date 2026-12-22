@@ -9,6 +9,9 @@ from pipeline.config import load
 from pipeline.http import pace, USER_AGENT
 from pipeline.filters import region
 
+# A stalled LLM response used to hang the whole job until GitHub's 45-minute kill.
+LLM_TIMEOUT_SECONDS = 90
+
 class Classification(BaseModel):
     model_config = ConfigDict(extra='forbid')
     tier: Literal['T1', 'T2']
@@ -21,6 +24,7 @@ class Classification(BaseModel):
     grad_excluded: bool
     term_months: int | None
     established: StrictBool | None
+    tech_company: StrictBool | None
     deadline: str | None
     fit_note: str
 
@@ -31,6 +35,9 @@ or non Summer 2027 roles by term_ok=false. Set advanced_degree_only=true for MBA
 otherwise false, including roles accepting bachelor's students. Unstated term is acceptable with a caveat.
 established=true for public companies, big tech, unicorns or well-funded startups; false only when there is
 clear evidence the company is not established by those criteria. Use null when unknown; never infer false from unfamiliarity.
+tech_company=true when the company's main business is software, internet, AI, cloud, semiconductors/computing hardware,
+fintech, trading technology, gaming, robotics/EV software or cybersecurity; false when it is clearly something else
+(retail, food, insurance, traditional banking, energy, industrial, pharma, healthcare, sports, consulting); null when unknown.
 Category: SWE, AI/ML, PM (PM/APM/TPM/product owner/product ops), Data (data engineering/analytics/BI),
 iOS/Mobile, Security (cybersecurity, security engineering, SOC, appsec), Business (business/technology/systems
 analyst, strategy & operations, IT, tech consulting analyst, bank technology analyst), Product Eng/GTM (product
@@ -83,7 +90,7 @@ def rule_based(job, config=None):
         flags.append('Custom resume')
     return dict(tier='T1' if location == 'Canada' else 'T2', category=category, region=location,
                 resume_variant=resume, flags=flags, term_ok=True, advanced_degree_only=False, grad_excluded=False, term_months=None,
-                established=None, deadline=None, fit_note='auto-classified')
+                established=None, tech_company=None, deadline=None, fit_note='auto-classified')
 
 def error_text(exc):
     message = f'{type(exc).__name__}: {exc}'
@@ -131,14 +138,14 @@ def classify_once(batch):
             if provider == 'gemini':
                 from google import genai
                 pace('generativelanguage.googleapis.com')
-                with genai.Client(api_key=key, http_options={'headers': {'User-Agent': USER_AGENT}, 'retry_options': {'attempts': 1}}) as client:
+                with genai.Client(api_key=key, http_options={'headers': {'User-Agent': USER_AGENT}, 'retry_options': {'attempts': 1}, 'timeout': LLM_TIMEOUT_SECONDS * 1000}) as client:
                     response = client.models.generate_content(model=model, contents=content,
                         config={'response_mime_type': 'application/json', 'response_schema': {'type': 'ARRAY', 'items': schema}, 'temperature': 0.1})
                     output = TypeAdapter(list[Classification]).validate_json(response.text)
             else:
                 from openai import OpenAI
                 pace('api.openai.com')
-                response = OpenAI(api_key=key, max_retries=0, default_headers={'User-Agent': USER_AGENT}).chat.completions.create(model=config['openai_model'],
+                response = OpenAI(api_key=key, max_retries=0, timeout=LLM_TIMEOUT_SECONDS, default_headers={'User-Agent': USER_AGENT}).chat.completions.create(model=config['openai_model'],
                     messages=[{'role': 'user', 'content': content + '\nReturn JSON object with key results containing the array.'}],
                     response_format={'type': 'json_object'})
                 output = TypeAdapter(list[Classification]).validate_python(json.loads(response.choices[0].message.content)['results'])

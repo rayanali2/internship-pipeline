@@ -4,6 +4,8 @@ gemini_model: gemini-3.5-flash-lite
 fallback_models: [gemini-3.8-flash]
 openai_model: gpt-4.1-mini
 max_new: 50  # per run; the pipeline now runs twice a day (AM + PM)
+# Wall-clock cap per pipeline run; unfinished work rolls to the next run (keeps Actions free).
+run_budget_minutes: 27
 DRAFT_OUTREACH: false
 sources:
   - name: simplify
@@ -41,7 +43,7 @@ sources:
     parser: jobright
     url: https://raw.githubusercontent.com/jobright-ai/2026-Business-Analyst-Internship/master/README.md
 watchlist:
-  greenhouse: [lyft, roblox, databricks, cloudflare, coinbase, affirm, doordashusa, addepar1, mongodb, pinterest, airbnb, xai, towerresearchcapital, workstream]
+  greenhouse: [lyft, roblox, databricks, cloudflare, coinbase, affirm, doordashusa, addepar1, mongodb, pinterest, airbnb, towerresearchcapital, workstream]
   ashby: [notion, decagon, telus-digital, cohere]
   lever: [palantir, matchgroup]
 filters:
@@ -63,6 +65,9 @@ filters:
   foreign_only: '\bUK\b|united kingdom|london|germany|france|india|singapore|china|japan|australia|ireland|poland|netherlands|spain'
   # Terms over 8 months are never wanted. 5-8 month terms only at these companies (case-insensitive substring match).
   top_tier_companies: [Google, Meta, Apple, Microsoft, Amazon, NVIDIA, OpenAI, Anthropic, xAI, Stripe, Notion, Figma, Ramp, Databricks, Palantir, Coinbase, Pinterest, Airbnb, Uber, Netflix, Tesla, SpaceX, Jane Street, Citadel, Hudson River, Two Sigma, Shopify, Wealthsimple, Cohere, Snowflake, Datadog, Cloudflare, Robinhood, Scale AI, Perplexity, Mistral, DeepMind, Bloomberg, Salesforce, Adobe, Intuit, LinkedIn, TikTok, ByteDance, Roblox, DoorDash, Instacart, Lyft, Plaid, Brex, Vercel, Linear, Cursor, Anysphere]
+  # Focus rule: analyst/BI/business roles in the US are only worth it at tech companies. Canadian ones (banks, insurers,
+  # telecoms) are always kept. The LLM decides whether a company is tech; names here are always treated as tech.
+  us_analyst_titles: '\banalyst\b|\banalytics\b|business intelligence|\bBI\b|\bbusiness (?:systems|operations|transformation|technology|solutions|strategy)\b|strategy (?:&|and) operations|data governance'
   # US defense/clearance contractors stay blocked for US roles (they need US persons). Canadian defense and
   # Canadian-government security roles are allowed: Rayan is a Canadian citizen and can hold a Canadian clearance.
   us_blocked_companies: [BAE, Booz Allen, RTX, Raytheon, Lockheed, Northrop, General Dynamics, General Atomics, Aerospace Corp, Aerospace Corporation, The Aerospace Corporation, Draper, CACI, Leidos, Amentum, SAIC, L3Harris, MITRE, Boeing Defense, Arete, Shield AI, Anduril, Sierra Nevada, Leonardo DRS, Palantir USG]

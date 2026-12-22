@@ -62,6 +62,13 @@ def term_length_ok(months, company, config):
         return True
     return months <= 8 and top_tier(company, config)
 
+def off_focus(job, config, tech_company):
+    """US analyst/BI/business roles at companies known not to be tech. Unknown (None) is kept."""
+    f = config['filters']
+    return (tech_company is False and region(job.location, config, job.source) == 'US'
+            and bool(re.search(f['us_analyst_titles'], job.title, re.I))
+            and not top_tier(job.company, config))
+
 def research_intern(title):
     return bool(re.search(r'\bresearch(?:er)?\b.*\bintern(?:ship)?\b|\bintern(?:ship)?\b.*\bresearch\b', title, re.I))
 
